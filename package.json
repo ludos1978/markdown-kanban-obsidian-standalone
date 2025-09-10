@@ -1,0 +1,1862 @@
+{
+  "name": "markdown-kanban-obsidian",
+  "displayName": "Markdown Kanban Obsidian",
+  "description": "Kanban board for Markdown files, compatible with obsidian kanban boards",
+  "publisher": "ludos",
+  "version": "0.10.50",
+  "engines": {
+    "vscode": "^1.74.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "markdown",
+    "kanban",
+    "task management",
+    "project management",
+    "todo",
+    "productivity",
+    "cursor available",
+    "obsidian"
+  ],
+  "icon": "./imgs/logo.png",
+  "activationEvents": [
+    "onLanguage:markdown"
+  ],
+  "main": "./dist/extension.js",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ludos1978/markdown-kanban-obsidian"
+  },
+  "contributes": {
+    "configuration": {
+      "title": "Ludos Markdown Kanban",
+      "properties": {
+        "markdown-kanban.enableBackups": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable automatic backups of kanban files"
+        },
+        "markdown-kanban.backupInterval": {
+          "type": "number",
+          "default": 15,
+          "minimum": 5,
+          "maximum": 60,
+          "description": "Interval in minutes between automatic backups (5-60 minutes)"
+        },
+        "markdown-kanban.backupLocation": {
+          "type": "string",
+          "enum": [
+            "same-folder",
+            "workspace-folder",
+            "custom"
+          ],
+          "default": "same-folder",
+          "description": "Where to store backup files",
+          "enumDescriptions": [
+            "Store backups in the same folder as the original file",
+            "Store backups in a .backups folder in the workspace root",
+            "Store backups in a custom location (set customBackupPath)"
+          ]
+        },
+        "markdown-kanban.maxBackupsPerFile": {
+          "type": "number",
+          "default": 10,
+          "minimum": 1,
+          "maximum": 50,
+          "description": "Maximum number of backups to keep per file (older backups will be deleted)"
+        },
+        "markdown-kanban.openLinksInNewTab": {
+          "type": "boolean",
+          "default": false,
+          "description": "Open file links in new tabs instead of replacing the current editor"
+        },
+        "markdown-kanban.whitespace": {
+          "type": "string",
+          "default": "4px",
+          "description": "The amount of whitespace/padding to use in the Kanban board (e.g., '4px', '8px', '2px')",
+          "pattern": "^\\d+(\\.\\d+)?(px|em|rem)$",
+          "patternErrorMessage": "Please enter a valid CSS size value (e.g., '4px', '0.5em', '1rem')"
+        },
+        "markdown-kanban.maxRowHeight": {
+          "type": "number",
+          "default": 0,
+          "description": "Maximum height for kanban rows in pixels. Set to 0 for unlimited height (full card height). Other values limit the row height.",
+          "minimum": 0
+        },
+        "markdown-kanban.showRowTags": {
+          "type": "boolean",
+          "default": false,
+          "description": "Show row tags (#row2, #row3, #row4) in column headers"
+        },
+        "markdown-kanban.tagColors": {
+          "type": "object",
+          "default": {
+            "default": {
+              "column": {
+                "light": {
+                  "text": "#000000",
+                  "background": "#f0f0f0",
+                  "backgroundDark": "#909090"
+                },
+                "dark": {
+                  "text": "#ffffff",
+                  "background": "#2d2d2d",
+                  "backgroundDark": "#1b1b1b"
+                },
+                "border": {
+                  "style": "solid",
+                  "width": "1px",
+                  "position": "full",
+                  "color": "var(--vscode-panel-border)"
+                }
+              },
+              "card": {
+                "light": {
+                  "text": "#000000",
+                  "background": "#ffffff",
+                  "backgroundDark": "#999999"
+                },
+                "dark": {
+                  "text": "#ffffff",
+                  "background": "#1e1e1e",
+                  "backgroundDark": "#121212"
+                },
+                "border": {
+                  "style": "solid",
+                  "width": "1px",
+                  "position": "full",
+                  "color": "var(--vscode-panel-border)"
+                }
+              }
+            },
+            "importance": {
+              "critical": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#dc3545",
+                  "backgroundDark": "#842029"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#ff6b6b",
+                  "backgroundDark": "#994040"
+                },
+                "border": {
+                  "style": "dashed",
+                  "width": "3px",
+                  "position": "left",
+                  "color": "#dc3545"
+                },
+                "headerBar": {
+                  "height": "20px",
+                  "label": "CRITICAL",
+                  "color": "#dc3545",
+                  "labelColor": "#ffffff"
+                },
+                "cornerBadge": {
+                  "label": "⚠",
+                  "position": "top-left",
+                  "style": "circle",
+                  "color": "#dc3545",
+                  "labelColor": "#ffffff"
+                }
+              },
+              "normal": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#6c757d",
+                  "backgroundDark": "#41464b"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#adb5bd",
+                  "backgroundDark": "#686d71"
+                },
+                "border": {
+                  "style": "dotted",
+                  "width": "2px",
+                  "position": "left",
+                  "color": "#6c757d"
+                },
+                "cornerBadge": {
+                  "label": "○",
+                  "position": "top-left",
+                  "style": "circle",
+                  "color": "#6c757d",
+                  "labelColor": "#ffffff"
+                }
+              }
+            },
+            "status": {
+              "todo": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#6c757d",
+                  "backgroundDark": "#41464b"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#adb5bd",
+                  "backgroundDark": "#686d71"
+                },
+                "headerBar": {
+                  "height": "20px",
+                  "label": "TODO",
+                  "labelColor": "#ffffff"
+                },
+                "border": {
+                  "style": "dotted",
+                  "width": "2px",
+                  "position": "left",
+                  "color": "#6c757d"
+                },
+                "cornerBadge": {
+                  "label": "○",
+                  "position": "top-left",
+                  "style": "circle",
+                  "color": "#6c757d",
+                  "labelColor": "#ffffff"
+                }
+              },
+              "inprogress": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#0dcaf0",
+                  "backgroundDark": "#087990"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#3dd5f3",
+                  "backgroundDark": "#258092"
+                },
+                "headerBar": {
+                  "height": "20px",
+                  "label": "IN PROGRESS",
+                  "color": "#0dcaf0",
+                  "labelColor": "#ffffff"
+                },
+                "border": {
+                  "style": "solid",
+                  "width": "2px",
+                  "position": "left",
+                  "color": "#0dcaf0"
+                },
+                "cornerBadge": {
+                  "label": "▶",
+                  "position": "top-left",
+                  "style": "circle",
+                  "color": "#0dcaf0",
+                  "labelColor": "#ffffff"
+                }
+              },
+              "done": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#198754",
+                  "backgroundDark": "#0f5132"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#25ce7b",
+                  "backgroundDark": "#167c4a"
+                },
+                "border": {
+                  "style": "solid",
+                  "width": "2px",
+                  "position": "full",
+                  "color": "#198754"
+                },
+                "footerBar": {
+                  "height": "20px",
+                  "label": "COMPLETED",
+                  "color": "#198754",
+                  "labelColor": "#ffffff"
+                },
+                "cornerBadge": {
+                  "label": "✓",
+                  "position": "top-left",
+                  "style": "square",
+                  "color": "#198754",
+                  "labelColor": "#ffffff"
+                }
+              },
+              "transferred": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#17a2b8",
+                  "backgroundDark": "#0e616e"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#6fd6e1",
+                  "backgroundDark": "#438087"
+                },
+                "border": {
+                  "style": "dashed",
+                  "width": "2px",
+                  "position": "left",
+                  "color": "#17a2b8"
+                },
+                "footerBar": {
+                  "height": "20px",
+                  "label": "TRANSFERRED",
+                  "color": "#17a2b8",
+                  "labelColor": "#ffffff"
+                },
+                "cornerBadge": {
+                  "label": "↗",
+                  "position": "top-left",
+                  "style": "circle",
+                  "color": "#17a2b8",
+                  "labelColor": "#ffffff"
+                }
+              },
+              "blocked": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#dc3545",
+                  "backgroundDark": "#842029"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#ff6b6b",
+                  "backgroundDark": "#994040"
+                },
+                "headerBar": {
+                  "height": "20px",
+                  "label": "BLOCKED",
+                  "color": "#dc3545",
+                  "labelColor": "#ffffff"
+                },
+                "border": {
+                  "style": "dashed",
+                  "width": "3px",
+                  "position": "left",
+                  "color": "#dc3545"
+                },
+                "cornerBadge": {
+                  "label": "⚠",
+                  "position": "top-left",
+                  "style": "circle",
+                  "color": "#dc3545",
+                  "labelColor": "#ffffff"
+                }
+              },
+              "review": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#007bff",
+                  "backgroundDark": "#004a99"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#66b2ff",
+                  "backgroundDark": "#3d6b99"
+                },
+                "headerBar": {
+                  "height": "20px",
+                  "label": "REVIEW",
+                  "color": "#007bff",
+                  "labelColor": "#ffffff"
+                },
+                "border": {
+                  "style": "solid",
+                  "width": "2px",
+                  "position": "left",
+                  "color": "#007bff"
+                },
+                "cornerBadge": {
+                  "label": "👁",
+                  "position": "top-left",
+                  "style": "circle",
+                  "color": "#007bff",
+                  "labelColor": "#ffffff"
+                }
+              },
+              "testing": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#9c27b0",
+                  "backgroundDark": "#5e176a"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#ba68c8",
+                  "backgroundDark": "#703e78"
+                },
+                "headerBar": {
+                  "height": "20px",
+                  "label": "TESTING",
+                  "color": "#9c27b0",
+                  "labelColor": "#ffffff"
+                },
+                "border": {
+                  "style": "dotted",
+                  "width": "2px",
+                  "position": "left",
+                  "color": "#9c27b0"
+                },
+                "cornerBadge": {
+                  "label": "🧪",
+                  "position": "top-left",
+                  "style": "square",
+                  "color": "#9c27b0",
+                  "labelColor": "#ffffff"
+                }
+              },
+              "wip": {
+                "light": {
+                  "text": "#212529",
+                  "background": "#ffc107",
+                  "backgroundDark": "#997404"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#ffca2c",
+                  "backgroundDark": "#99791a"
+                },
+                "border": {
+                  "style": "dashed",
+                  "width": "2px",
+                  "position": "full",
+                  "color": "#ffc107"
+                },
+                "headerBar": {
+                  "height": "20px",
+                  "label": "WORK IN PROGRESS",
+                  "color": "#ffc107",
+                  "labelColor": "#212529"
+                },
+                "cornerBadge": {
+                  "label": "🚧",
+                  "position": "top-left",
+                  "style": "ribbon",
+                  "color": "#ffc107",
+                  "labelColor": "#212529"
+                }
+              }
+            },
+            "priority": {
+              "urgent": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#dc3545",
+                  "backgroundDark": "#842029"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#ff7b89",
+                  "backgroundDark": "#994a52"
+                },
+                "border": {
+                  "style": "solid",
+                  "width": "3px",
+                  "position": "full",
+                  "color": "#dc3545"
+                },
+                "footerBar": {
+                  "height": "20px",
+                  "label": "URGENT",
+                  "color": "#dc3545",
+                  "labelColor": "#ffffff"
+                },
+                "cornerBadge": {
+                  "label": "!!!",
+                  "position": "top-left",
+                  "style": "square",
+                  "color": "#dc3545",
+                  "labelColor": "#ffffff"
+                }
+              },
+              "high": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#fd7e14",
+                  "backgroundDark": "#984c0c"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#ffc078",
+                  "backgroundDark": "#997348"
+                },
+                "border": {
+                  "style": "solid",
+                  "width": "2px",
+                  "position": "left",
+                  "color": "#fd7e14"
+                },
+                "headerBar": {
+                  "height": "4px",
+                  "color": "#fd7e14"
+                },
+                "cornerBadge": {
+                  "label": "!!",
+                  "position": "top-left",
+                  "style": "circle",
+                  "color": "#fd7e14",
+                  "labelColor": "#ffffff"
+                }
+              },
+              "medium": {
+                "light": {
+                  "text": "#212529",
+                  "background": "#ffc107",
+                  "backgroundDark": "#997404"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#ffe066",
+                  "backgroundDark": "#99863d"
+                },
+                "border": {
+                  "style": "solid",
+                  "width": "2px",
+                  "position": "left",
+                  "color": "#ffc107"
+                },
+                "headerBar": {
+                  "height": "3px",
+                  "color": "#ffc107"
+                },
+                "cornerBadge": {
+                  "label": "!",
+                  "position": "top-left",
+                  "style": "circle",
+                  "color": "#ffc107",
+                  "labelColor": "#212529"
+                }
+              },
+              "low": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#28a745",
+                  "backgroundDark": "#186429"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#8ce99a",
+                  "backgroundDark": "#548c5c"
+                },
+                "border": {
+                  "style": "dotted",
+                  "width": "1px",
+                  "position": "left",
+                  "color": "#28a745"
+                },
+                "cornerBadge": {
+                  "label": "↓",
+                  "position": "top-left",
+                  "style": "circle",
+                  "color": "#28a745",
+                  "labelColor": "#ffffff"
+                }
+              },
+              "delayed": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#795548",
+                  "backgroundDark": "#49332b"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#a1887f",
+                  "backgroundDark": "#61524c"
+                },
+                "border": {
+                  "style": "dashed",
+                  "width": "2px",
+                  "position": "left",
+                  "color": "#795548"
+                },
+                "footerBar": {
+                  "height": "20px",
+                  "label": "DELAYED",
+                  "color": "#795548",
+                  "labelColor": "#ffffff"
+                },
+                "cornerBadge": {
+                  "label": "⏸️",
+                  "position": "top-left",
+                  "style": "circle",
+                  "color": "#795548",
+                  "labelColor": "#ffffff"
+                }
+              },
+              "stopped": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#6c757d",
+                  "backgroundDark": "#41464b"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#adb5bd",
+                  "backgroundDark": "#686d71"
+                },
+                "border": {
+                  "style": "double",
+                  "width": "3px",
+                  "position": "full",
+                  "color": "#6c757d"
+                },
+                "footerBar": {
+                  "height": "20px",
+                  "label": "STOPPED",
+                  "color": "#6c757d",
+                  "labelColor": "#ffffff"
+                },
+                "cornerBadge": {
+                  "label": "⏹️",
+                  "position": "top-left",
+                  "style": "square",
+                  "color": "#6c757d",
+                  "labelColor": "#ffffff"
+                }
+              }
+            },
+            "type": {
+              "bug": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#dc3545",
+                  "backgroundDark": "#842029"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#ff7b89",
+                  "backgroundDark": "#994a52"
+                },
+                "border": {
+                  "style": "solid",
+                  "width": "2px",
+                  "position": "left",
+                  "color": "#dc3545",
+                  "label": "BUG",
+                  "labelColor": "#ffffff"
+                },
+                "cornerBadge": {
+                  "label": "🐛",
+                  "position": "top-left",
+                  "style": "circle",
+                  "color": "#dc3545",
+                  "labelColor": "#ffffff"
+                }
+              },
+              "feature": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#17a2b8",
+                  "backgroundDark": "#0e616e"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#6fd6e1",
+                  "backgroundDark": "#438087"
+                },
+                "headerBar": {
+                  "height": "4px"
+                },
+                "footerBar": {
+                  "height": "20px",
+                  "label": "FEATURE",
+                  "labelColor": "#ffffff"
+                },
+                "cornerBadge": {
+                  "label": "✨",
+                  "position": "top-left",
+                  "style": "ribbon"
+                }
+              },
+              "enhancement": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#20c997",
+                  "backgroundDark": "#13795b"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#4dd4ac",
+                  "backgroundDark": "#2e7f67"
+                },
+                "border": {
+                  "style": "solid",
+                  "width": "2px",
+                  "position": "left"
+                },
+                "headerBar": {
+                  "height": "3px"
+                },
+                "cornerBadge": {
+                  "label": "⬆",
+                  "position": "top-left",
+                  "style": "square"
+                }
+              },
+              "documentation": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#6f42c1",
+                  "backgroundDark": "#432874"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#9775fa",
+                  "backgroundDark": "#5b4696"
+                },
+                "footerBar": {
+                  "height": "20px",
+                  "label": "DOCS",
+                  "labelColor": "#ffffff"
+                },
+                "cornerBadge": {
+                  "label": "📚",
+                  "position": "top-left",
+                  "style": "square"
+                }
+              },
+              "research": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#795548",
+                  "backgroundDark": "#49332b"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#a1887f",
+                  "backgroundDark": "#61524c"
+                },
+                "headerBar": {
+                  "height": "20px",
+                  "style": "solid",
+                  "label": "RESEARCH",
+                  "labelColor": "#ffffff"
+                },
+                "cornerBadge": {
+                  "label": "🔬",
+                  "position": "top-left",
+                  "style": "circle"
+                }
+              },
+              "refactor": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#ff6b6b",
+                  "backgroundDark": "#994040"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#ff8787",
+                  "backgroundDark": "#995151"
+                },
+                "border": {
+                  "style": "dashed",
+                  "width": "2px",
+                  "position": "full",
+                  "color": "#ff6b6b"
+                },
+                "headerBar": {
+                  "height": "3px",
+                  "color": "#ff6b6b"
+                },
+                "cornerBadge": {
+                  "label": "♻️",
+                  "position": "top-left",
+                  "style": "square",
+                  "color": "#ff6b6b",
+                  "labelColor": "#ffffff"
+                }
+              },
+              "hotfix": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#ff4757",
+                  "backgroundDark": "#992b34"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#ff6348",
+                  "backgroundDark": "#993b2b"
+                },
+                "border": {
+                  "style": "solid",
+                  "width": "3px",
+                  "position": "full",
+                  "color": "#ff0000"
+                },
+                "headerBar": {
+                  "height": "20px",
+                  "label": "HOTFIX",
+                  "color": "#ff0000",
+                  "labelColor": "#ffffff"
+                },
+                "cornerBadge": {
+                  "label": "🔥",
+                  "position": "top-left",
+                  "style": "circle"
+                }
+              },
+              "release": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#00b894",
+                  "backgroundDark": "#006e59"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#00d2a5",
+                  "backgroundDark": "#007e63"
+                },
+                "headerBar": {
+                  "height": "5px"
+                },
+                "footerBar": {
+                  "height": "20px",
+                  "label": "RELEASE",
+                  "labelColor": "#ffffff"
+                },
+                "cornerBadge": {
+                  "label": "🚀",
+                  "position": "top-left",
+                  "style": "ribbon"
+                }
+              },
+              "epic": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#6c5ce7",
+                  "backgroundDark": "#41378b"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#a29bfe",
+                  "backgroundDark": "#615d98"
+                },
+                "border": {
+                  "style": "double",
+                  "width": "3px",
+                  "position": "full"
+                },
+                "headerBar": {
+                  "height": "20px",
+                  "label": "EPIC",
+                  "labelColor": "#ffffff"
+                },
+                "footerBar": {
+                  "height": "4px",
+                  "style": "solid"
+                },
+                "cornerBadge": {
+                  "label": "⚡",
+                  "position": "top-left",
+                  "style": "square"
+                }
+              },
+              "spike": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#e17055",
+                  "backgroundDark": "#874333"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#fab1a0",
+                  "backgroundDark": "#966a60"
+                },
+                "border": {
+                  "style": "dotted",
+                  "width": "2px",
+                  "position": "left",
+                  "label": "SPIKE",
+                  "labelColor": "#ffffff"
+                },
+                "cornerBadge": {
+                  "label": "🔍",
+                  "position": "top-left",
+                  "style": "circle"
+                }
+              },
+              "help": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#ff9ff3",
+                  "backgroundDark": "#995f92"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#ffc0f9",
+                  "backgroundDark": "#997395"
+                },
+                "headerBar": {
+                  "height": "20px",
+                  "label": "NEED HELP",
+                  "labelColor": "#ffffff"
+                },
+                "cornerBadge": {
+                  "label": "❓",
+                  "position": "top-left",
+                  "style": "circle",
+                  "color": "#ff00ff",
+                  "labelColor": "#ffffff"
+                }
+              },
+              "idea": {
+                "light": {
+                  "text": "#212529",
+                  "background": "#fff200",
+                  "backgroundDark": "#999100"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#fff94c",
+                  "backgroundDark": "#99952e"
+                },
+                "border": {
+                  "style": "solid",
+                  "width": "2px",
+                  "position": "left",
+                  "color": "#ffd700"
+                },
+                "cornerBadge": {
+                  "label": "💡",
+                  "position": "top-left",
+                  "style": "circle",
+                  "color": "#fff200",
+                  "labelColor": "#212529"
+                }
+              },
+              "ideation": {
+                "light": {
+                  "text": "#212529",
+                  "background": "#e9c46a",
+                  "backgroundDark": "#8c753f"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#f4e29d",
+                  "backgroundDark": "#92885e"
+                },
+                "headerBar": {
+                  "height": "20px",
+                  "label": "IDEATION",
+                  "color": "#e9c46a",
+                  "labelColor": "#212529"
+                },
+                "cornerBadge": {
+                  "label": "🎨",
+                  "position": "top-left",
+                  "style": "circle"
+                }
+              },
+              "preproduction": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#f4a261",
+                  "backgroundDark": "#926139"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#f7c794",
+                  "backgroundDark": "#947859"
+                },
+                "headerBar": {
+                  "height": "20px",
+                  "label": "PREPRODUCTION",
+                  "color": "#f4a261",
+                  "labelColor": "#ffffff"
+                },
+                "border": {
+                  "style": "dashed",
+                  "width": "2px",
+                  "position": "left",
+                  "color": "#f4a261"
+                },
+                "cornerBadge": {
+                  "label": "📋",
+                  "position": "top-left",
+                  "style": "square"
+                }
+              },
+              "production": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#e76f51",
+                  "backgroundDark": "#8a4230"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#eda081",
+                  "backgroundDark": "#8e604d"
+                },
+                "headerBar": {
+                  "height": "20px",
+                  "label": "PRODUCTION",
+                  "color": "#e76f51",
+                  "labelColor": "#ffffff"
+                },
+                "border": {
+                  "style": "solid",
+                  "width": "3px",
+                  "position": "left",
+                  "color": "#e76f51"
+                },
+                "cornerBadge": {
+                  "label": "⚙️",
+                  "position": "top-left",
+                  "style": "square"
+                }
+              },
+              "postproduction": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#2a9d8f",
+                  "backgroundDark": "#195e55"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#6bc4bc",
+                  "backgroundDark": "#407671"
+                },
+                "footerBar": {
+                  "height": "20px",
+                  "label": "POSTPRODUCTION",
+                  "color": "#2a9d8f",
+                  "labelColor": "#ffffff"
+                },
+                "border": {
+                  "style": "dotted",
+                  "width": "2px",
+                  "position": "left",
+                  "color": "#2a9d8f"
+                },
+                "cornerBadge": {
+                  "label": "✨",
+                  "position": "top-left",
+                  "style": "circle"
+                }
+              },
+              "alpha": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#ff6b35",
+                  "backgroundDark": "#994020"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#ff9768",
+                  "backgroundDark": "#995a3e"
+                },
+                "border": {
+                  "style": "dashed",
+                  "width": "2px",
+                  "position": "full",
+                  "color": "#ff6b35"
+                },
+                "headerBar": {
+                  "height": "4px",
+                  "color": "#ff6b35"
+                },
+                "cornerBadge": {
+                  "label": "α",
+                  "position": "top-left",
+                  "style": "circle"
+                }
+              },
+              "beta": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#f72585",
+                  "backgroundDark": "#941650"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#fa6db4",
+                  "backgroundDark": "#96416c"
+                },
+                "border": {
+                  "style": "solid",
+                  "width": "2px",
+                  "position": "left",
+                  "color": "#f72585"
+                },
+                "headerBar": {
+                  "height": "4px",
+                  "color": "#f72585"
+                },
+                "cornerBadge": {
+                  "label": "β",
+                  "position": "top-left",
+                  "style": "circle"
+                }
+              },
+              "final": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#7209b7",
+                  "backgroundDark": "#44056e"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#b877db",
+                  "backgroundDark": "#6f4884"
+                },
+                "border": {
+                  "style": "solid",
+                  "width": "3px",
+                  "position": "full",
+                  "color": "#7209b7"
+                },
+                "footerBar": {
+                  "height": "20px",
+                  "label": "FINAL",
+                  "color": "#7209b7",
+                  "labelColor": "#ffffff"
+                },
+                "cornerBadge": {
+                  "label": "✓",
+                  "position": "top-left",
+                  "style": "square"
+                }
+              },
+              "narration": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#4a90e2",
+                  "backgroundDark": "#2c5687"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#7db3f0",
+                  "backgroundDark": "#4b6b90"
+                },
+                "headerBar": {
+                  "height": "20px",
+                  "label": "NARRATION",
+                  "color": "#4a90e2",
+                  "labelColor": "#ffffff"
+                },
+                "cornerBadge": {
+                  "label": "📜",
+                  "position": "top-left",
+                  "style": "square"
+                }
+              },
+              "level_design": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#50c878",
+                  "backgroundDark": "#307848"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#83d9a3",
+                  "backgroundDark": "#4f8262"
+                },
+                "headerBar": {
+                  "height": "20px",
+                  "label": "LEVEL DESIGN",
+                  "color": "#50c878",
+                  "labelColor": "#ffffff"
+                },
+                "border": {
+                  "style": "dotted",
+                  "width": "2px",
+                  "position": "left",
+                  "color": "#50c878"
+                },
+                "cornerBadge": {
+                  "label": "🏭",
+                  "position": "top-left",
+                  "style": "square"
+                }
+              },
+              "game_mechanics": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#ff7f00",
+                  "backgroundDark": "#994c00"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#ffb366",
+                  "backgroundDark": "#996b3d"
+                },
+                "headerBar": {
+                  "height": "20px",
+                  "label": "GAME MECHANICS",
+                  "color": "#ff7f00",
+                  "labelColor": "#ffffff"
+                },
+                "border": {
+                  "style": "double",
+                  "width": "3px",
+                  "position": "left",
+                  "color": "#ff7f00"
+                },
+                "cornerBadge": {
+                  "label": "⚙️",
+                  "position": "top-left",
+                  "style": "circle"
+                }
+              }
+            },
+            "category": {
+              "backend": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#20c997",
+                  "backgroundDark": "#13795b"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#63e6be",
+                  "backgroundDark": "#3b8a72"
+                },
+                "border": {
+                  "style": "solid",
+                  "width": "2px",
+                  "position": "left",
+                  "label": "BE",
+                  "labelColor": "#ffffff"
+                },
+                "cornerBadge": {
+                  "label": "⚙",
+                  "position": "top-left",
+                  "style": "circle"
+                }
+              },
+              "frontend": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#007bff",
+                  "backgroundDark": "#004a99"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#4dabf7",
+                  "backgroundDark": "#2e6794"
+                },
+                "border": {
+                  "style": "solid",
+                  "width": "2px",
+                  "position": "left",
+                  "label": "FE",
+                  "labelColor": "#ffffff"
+                },
+                "cornerBadge": {
+                  "label": "🎨",
+                  "position": "top-left",
+                  "style": "square"
+                }
+              },
+              "database": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#fd7e14",
+                  "backgroundDark": "#984c0c"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#ffc078",
+                  "backgroundDark": "#997348"
+                },
+                "border": {
+                  "style": "double",
+                  "width": "3px",
+                  "position": "left",
+                  "label": "DB",
+                  "labelColor": "#ffffff"
+                },
+                "footerBar": {
+                  "height": "20px",
+                  "label": "DATABASE",
+                  "labelColor": "#ffffff"
+                },
+                "cornerBadge": {
+                  "label": "🗄",
+                  "position": "top-left",
+                  "style": "square"
+                }
+              },
+              "api": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#00cec9",
+                  "backgroundDark": "#007c79"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#81ecec",
+                  "backgroundDark": "#4d8e8e"
+                },
+                "headerBar": {
+                  "height": "20px",
+                  "style": "solid",
+                  "label": "API",
+                  "labelColor": "#ffffff"
+                },
+                "cornerBadge": {
+                  "label": "🔌",
+                  "position": "top-left",
+                  "style": "square"
+                }
+              },
+              "security": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#d63031",
+                  "backgroundDark": "#801d1d"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#ff7675",
+                  "backgroundDark": "#994746"
+                },
+                "border": {
+                  "style": "solid",
+                  "width": "3px",
+                  "position": "full",
+                  "color": "#ff0000"
+                },
+                "headerBar": {
+                  "height": "20px",
+                  "label": "SECURITY",
+                  "color": "#ff0000",
+                  "labelColor": "#ffffff"
+                },
+                "footerBar": {
+                  "height": "3px",
+                  "color": "#ff0000"
+                },
+                "cornerBadge": {
+                  "label": "🔒",
+                  "position": "top-left",
+                  "style": "circle",
+                  "color": "#ff0000",
+                  "labelColor": "#ffffff"
+                }
+              },
+              "performance": {
+                "light": {
+                  "text": "#000000",
+                  "background": "#fdcb6e",
+                  "backgroundDark": "#987a42"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#ffeaa7",
+                  "backgroundDark": "#998c64"
+                },
+                "headerBar": {
+                  "height": "3px",
+                  "color": "#fdcb6e"
+                },
+                "border": {
+                  "style": "solid",
+                  "width": "2px",
+                  "position": "left",
+                  "color": "#fdcb6e"
+                },
+                "cornerBadge": {
+                  "label": "⚡",
+                  "position": "top-left",
+                  "style": "square",
+                  "color": "#fdcb6e",
+                  "labelColor": "#000000"
+                }
+              },
+              "ux": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#e83e8c",
+                  "backgroundDark": "#8b2554"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#f783ac",
+                  "backgroundDark": "#944f67"
+                },
+                "border": {
+                  "style": "solid",
+                  "width": "2px",
+                  "position": "left",
+                  "color": "#e83e8c"
+                },
+                "footerBar": {
+                  "height": "20px",
+                  "label": "UX DESIGN",
+                  "color": "#e83e8c",
+                  "labelColor": "#ffffff"
+                },
+                "cornerBadge": {
+                  "label": "👤",
+                  "position": "top-left",
+                  "style": "circle",
+                  "color": "#e83e8c",
+                  "labelColor": "#ffffff"
+                }
+              },
+              "ui": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#6f42c1",
+                  "backgroundDark": "#432874"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#b197fc",
+                  "backgroundDark": "#6a5b97"
+                },
+                "border": {
+                  "style": "dotted",
+                  "width": "2px",
+                  "position": "left",
+                  "label": "UI",
+                  "labelColor": "#ffffff"
+                },
+                "cornerBadge": {
+                  "label": "🖼",
+                  "position": "top-left",
+                  "style": "square"
+                }
+              }
+            },
+            "colors": {
+              "red": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#dc3545",
+                  "backgroundDark": "#842029"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#ff8787",
+                  "backgroundDark": "#995151"
+                },
+                "border": {
+                  "style": "solid",
+                  "width": "4px",
+                  "position": "left",
+                  "color": "#dc3545"
+                }
+              },
+              "orange": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#fd7e14",
+                  "backgroundDark": "#984c0c"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#ffc078",
+                  "backgroundDark": "#997348"
+                },
+                "border": {
+                  "style": "solid",
+                  "width": "4px",
+                  "position": "left",
+                  "color": "#fd7e14"
+                }
+              },
+              "amber": {
+                "light": {
+                  "text": "#212529",
+                  "background": "#f59e0b",
+                  "backgroundDark": "#8f5a06"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#fbbf24",
+                  "backgroundDark": "#967316"
+                },
+                "border": {
+                  "style": "solid",
+                  "width": "4px",
+                  "position": "left",
+                  "color": "#f59e0b"
+                }
+              },
+              "yellow": {
+                "light": {
+                  "text": "#212529",
+                  "background": "#ffc107",
+                  "backgroundDark": "#997404"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#ffe066",
+                  "backgroundDark": "#99863d"
+                },
+                "border": {
+                  "style": "solid",
+                  "width": "4px",
+                  "position": "left",
+                  "color": "#ffc107"
+                }
+              },
+              "lime": {
+                "light": {
+                  "text": "#212529",
+                  "background": "#84cc16",
+                  "backgroundDark": "#4f7a0d"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#a3e635",
+                  "backgroundDark": "#62881f"
+                },
+                "border": {
+                  "style": "solid",
+                  "width": "4px",
+                  "position": "left",
+                  "color": "#84cc16"
+                }
+              },
+              "green": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#198754",
+                  "backgroundDark": "#0f5132"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#8ce99a",
+                  "backgroundDark": "#548c5c"
+                },
+                "border": {
+                  "style": "solid",
+                  "width": "4px",
+                  "position": "left",
+                  "color": "#198754"
+                }
+              },
+              "teal": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#20c997",
+                  "backgroundDark": "#13795b"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#63e6be",
+                  "backgroundDark": "#3b8a72"
+                },
+                "border": {
+                  "style": "solid",
+                  "width": "4px",
+                  "position": "left",
+                  "color": "#20c997"
+                }
+              },
+              "cyan": {
+                "light": {
+                  "text": "#212529",
+                  "background": "#0dcaf0",
+                  "backgroundDark": "#087990"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#99e9f2",
+                  "backgroundDark": "#5c8c91"
+                },
+                "border": {
+                  "style": "solid",
+                  "width": "4px",
+                  "position": "left",
+                  "color": "#0dcaf0"
+                }
+              },
+              "sky": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#0ea5e9",
+                  "backgroundDark": "#0969da"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#7dd3fc",
+                  "backgroundDark": "#4b7e96"
+                },
+                "border": {
+                  "style": "solid",
+                  "width": "4px",
+                  "position": "left",
+                  "color": "#0ea5e9"
+                }
+              },
+              "blue": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#0056b3",
+                  "backgroundDark": "#003d82"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#5a8dee",
+                  "backgroundDark": "#36548e"
+                },
+                "border": {
+                  "style": "solid",
+                  "width": "4px",
+                  "position": "left",
+                  "color": "#0056b3"
+                }
+              },
+              "indigo": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#6610f2",
+                  "backgroundDark": "#4a0a91"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#9775fa",
+                  "backgroundDark": "#5b4696"
+                },
+                "border": {
+                  "style": "solid",
+                  "width": "4px",
+                  "position": "left",
+                  "color": "#6610f2"
+                }
+              },
+              "purple": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#6f42c1",
+                  "backgroundDark": "#432874"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#b197fc",
+                  "backgroundDark": "#6a5b97"
+                },
+                "border": {
+                  "style": "solid",
+                  "width": "4px",
+                  "position": "left",
+                  "color": "#6f42c1"
+                }
+              },
+              "violet": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#8b5cf6",
+                  "backgroundDark": "#5b2c87"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#c4b5fd",
+                  "backgroundDark": "#756c97"
+                },
+                "border": {
+                  "style": "solid",
+                  "width": "4px",
+                  "position": "left",
+                  "color": "#8b5cf6"
+                }
+              },
+              "fuchsia": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#d946ef",
+                  "backgroundDark": "#a21caf"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#f0abfc",
+                  "backgroundDark": "#916697"
+                },
+                "border": {
+                  "style": "solid",
+                  "width": "4px",
+                  "position": "left",
+                  "color": "#d946ef"
+                }
+              },
+              "pink": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#e83e8c",
+                  "backgroundDark": "#a61e69"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#fcc2d7",
+                  "backgroundDark": "#977481"
+                },
+                "border": {
+                  "style": "solid",
+                  "width": "4px",
+                  "position": "left",
+                  "color": "#e83e8c"
+                }
+              },
+              "rose": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#f43f5e",
+                  "backgroundDark": "#be185d"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#fda4af",
+                  "backgroundDark": "#976267"
+                },
+                "border": {
+                  "style": "solid",
+                  "width": "4px",
+                  "position": "left",
+                  "color": "#f43f5e"
+                }
+              },
+              "brown": {
+                "light": {
+                  "text": "#ffffff",
+                  "background": "#795548",
+                  "backgroundDark": "#49332b"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#a1887f",
+                  "backgroundDark": "#61524c"
+                },
+                "border": {
+                  "style": "solid",
+                  "width": "4px",
+                  "position": "left",
+                  "color": "#795548"
+                }
+              },
+              "gray": {
+                "light": {
+                  "text": "#212529",
+                  "background": "#adb5bd",
+                  "backgroundDark": "#6c757d"
+                },
+                "dark": {
+                  "text": "#000000",
+                  "background": "#dee2e6",
+                  "backgroundDark": "#868a8e"
+                },
+                "border": {
+                  "style": "solid",
+                  "width": "4px",
+                  "position": "left",
+                  "color": "#adb5bd"
+                }
+              }
+            }
+          },
+          "description": "Grouped color and style configuration for tags in kanban boards with various visual indicators."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "markdown-kanban.openKanban",
+        "title": "Kanban"
+      },
+      {
+        "command": "markdown-kanban.disableFileListener",
+        "title": "Toggle Kanban Auto-switching"
+      },
+      {
+        "command": "markdown-kanban.toggleFileLock",
+        "title": "Toggle Kanban File Lock"
+      },
+      {
+        "command": "markdown-kanban.toggleFileOpening",
+        "title": "Toggle Kanban File Opening Mode",
+        "icon": "$(link-external)"
+      },
+      {
+        "command": "markdown-kanban.openKanbanFromPanel",
+        "title": "Open File in Kanban"
+      },
+      {
+        "command": "markdown-kanban.switchFile",
+        "title": "Switch Kanban File"
+      }
+    ],
+    "menus": {
+      "explorer/context": [
+        {
+          "command": "markdown-kanban.openKanban",
+          "when": "resourceExtname == .md",
+          "group": "navigation"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "markdown-kanban.openKanban",
+          "when": "resourceExtname == .md",
+          "group": "navigation"
+        }
+      ],
+      "webview/title": [
+        {
+          "command": "markdown-kanban.openKanbanFromPanel",
+          "when": "webviewId == markdownKanbanPanel",
+          "group": "navigation"
+        },
+        {
+          "command": "markdown-kanban.toggleFileLock",
+          "when": "webviewId == markdownKanbanPanel",
+          "group": "navigation"
+        },
+        {
+          "command": "markdown-kanban.toggleFileOpening",
+          "when": "webviewId == markdownKanbanPanel",
+          "group": "navigation"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "markdown-kanban.openKanban",
+        "key": "ctrl+k ctrl+b",
+        "mac": "cmd+k cmd+b",
+        "when": "resourceExtname == .md"
+      },
+      {
+        "command": "markdown-kanban.toggleFileOpening",
+        "key": "ctrl+k ctrl+o",
+        "mac": "cmd+k cmd+o",
+        "when": "webviewId == markdownKanbanPanel"
+      }
+    ]
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run package",
+    "compile": "npm run check-types && npm run lint && node esbuild.js",
+    "watch": "npm-run-all -p watch:*",
+    "watch:esbuild": "node esbuild.js --watch",
+    "watch:tsc": "tsc --noEmit --watch --project tsconfig.json",
+    "package": "npm run check-types && npm run lint && node esbuild.js --production",
+    "compile-tests": "tsc -p . --outDir out",
+    "watch-tests": "tsc -p . -w --outDir out",
+    "pretest": "npm run compile-tests && npm run compile && npm run lint",
+    "check-types": "tsc --noEmit",
+    "lint": "eslint",
+    "test": "vscode-test"
+  },
+  "devDependencies": {
+    "@types/markdown-it": "^12.2.3",
+    "@types/node": "16.x",
+    "@types/vscode": "^1.74.0",
+    "@typescript-eslint/eslint-plugin": "^8.40.0",
+    "@typescript-eslint/parser": "^8.40.0",
+    "esbuild": "^0.25.9",
+    "markdown-it": "^14.0.1",
+    "npm-run-all": "^4.1.5",
+    "typescript": "^4.9.4"
+  },
+  "dependencies": {
+    "markdown-it": "^14.1.0"
+  },
+  "extensionDependencies": [
+    "vscode.markdown"
+  ]
+}

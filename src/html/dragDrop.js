@@ -1,0 +1,1481 @@
+
+// Add debugging flag
+let lastIndicatorUpdate = 0;
+const INDICATOR_UPDATE_THROTTLE = 100; // milliseconds
+const DEBUG_DROP = true;
+
+// Track if drag/drop is already set up to prevent multiple listeners
+let dragDropInitialized = false;
+let isProcessingDrop = false; // Prevent multiple simultaneous drops
+let currentExternalDropColumn = null;
+let externalDropIndicator = null;
+
+// Track recently created tasks to prevent duplicates
+let recentlyCreatedTasks = new Set();
+
+// Real-time drag preview tracking
+let dragState = {
+    // For columns
+    draggedColumn: null,
+    draggedColumnId: null,
+    originalColumnIndex: -1,
+    originalColumnNextSibling: null,
+    originalColumnParent: null,
+    originalDataIndex: -1,
+    
+    // For tasks
+    draggedTask: null,
+    originalTaskIndex: -1,
+    originalTaskParent: null,
+    originalTaskNextSibling: null,
+    
+    // Common
+    isDragging: false,
+    lastValidDropTarget: null,
+    lastDropTarget: null,
+    lastRowDropTarget: null,
+    lastRow: null,
+    targetRowNumber: null,
+    targetPosition: null,
+    finalRowNumber: null,
+    
+    // Clipboard card
+    draggedClipboardCard: null,
+    
+    // Empty card
+    draggedEmptyCard: null
+};
+
+// Expose dragState globally for clipboard card coordination
+window.dragState = dragState;
+
+// External file drop location indicators
+function createExternalDropIndicator() {
+    if (externalDropIndicator) {
+        return externalDropIndicator;
+    }
+    
+    const indicator = document.createElement('div');
+    indicator.className = 'external-drop-indicator';
+    indicator.style.display = 'none';
+    indicator.style.pointerEvents = 'none'; // Ensure it doesn't interfere with drops
+    document.body.appendChild(indicator);
+    externalDropIndicator = indicator;
+    
+    if (DEBUG_DROP) {
+    }
+    
+    return indicator;
+}
+
+function showExternalDropIndicator(column, clientY) {
+    if (DEBUG_DROP && currentExternalDropColumn !== column) {
+    }
+    const indicator = createExternalDropIndicator();
+    const tasksContainer = column.querySelector('.tasks-container');
+    
+    if (!tasksContainer) return;
+    
+    // Calculate insertion position
+    const containerRect = tasksContainer.getBoundingClientRect();
+    
+    // Find insertion point between tasks
+    const tasks = Array.from(tasksContainer.children);
+    let insertionY = containerRect.top;
+    
+    if (tasks.length === 0) {
+        insertionY = containerRect.top + 10;
+    } else {
+        let foundPosition = false;
+        for (let i = 0; i < tasks.length; i++) {
+            const taskRect = tasks[i].getBoundingClientRect();
+            const taskCenter = taskRect.top + taskRect.height / 2;
+            
+            if (clientY < taskCenter) {
+                insertionY = taskRect.top - 2;
+                foundPosition = true;
+                break;
+            }
+        }
+        
+        if (!foundPosition && tasks.length > 0) {
+            const lastTaskRect = tasks[tasks.length - 1].getBoundingClientRect();
+            insertionY = lastTaskRect.bottom + 2;
+        }
+    }
+    
+    // Position the indicator
+    const columnRect = column.getBoundingClientRect();
+    indicator.style.position = 'fixed';
+    indicator.style.left = (columnRect.left + columnRect.width * 0.1) + 'px';
+    indicator.style.right = 'auto';
+    indicator.style.width = (columnRect.width * 0.8) + 'px';
+    indicator.style.top = insertionY + 'px';
+    indicator.style.display = 'block';
+    indicator.classList.add('active');
+    
+    // Add highlight to column
+    column.classList.add('external-drag-over');
+    currentExternalDropColumn = column;
+}
+
+function hideExternalDropIndicator() {
+
+    if (externalDropIndicator) {
+        externalDropIndicator.classList.remove('active');
+        externalDropIndicator.style.display = 'none';
+    }
+    
+    if (currentExternalDropColumn) {
+        currentExternalDropColumn.classList.remove('external-drag-over');
+        currentExternalDropColumn = null;
+    }
+    
+    // Remove highlight from all columns
+    document.querySelectorAll('.kanban-full-height-column').forEach(col => {
+        col.classList.remove('external-drag-over');
+    });
+}
+
+function cleanupExternalDropIndicators() {
+
+    hideExternalDropIndicator();
+    if (externalDropIndicator) {
+        externalDropIndicator.remove();
+        externalDropIndicator = null;
+    }
+}
+
+/**
+ * Sets up global drag and drop event listeners
+ * Purpose: Handle external file drops and clipboard operations
+ * Used by: Board initialization
+ * Side effects: Adds document-level event listeners
+ */
+function setupGlobalDragAndDrop() {
+
+    const boardContainer = document.getElementById('kanban-container');
+    const dropFeedback = document.getElementById('drop-zone-feedback');
+    
+    if (!boardContainer) {
+        console.error('[DROP DEBUG] No kanban-container found!');
+        return;
+    }
+    
+    // Variables for throttling
+    let lastIndicatorUpdate = 0;
+    const INDICATOR_UPDATE_THROTTLE = 100;
+    
+    // Helper functions
+    function isExternalFileDrag(e) {
+        const dt = e.dataTransfer;
+        if (!dt) {
+            return false;
+        }
+        
+        // Only log on drop events to reduce spam
+        const isDropEvent = e.type === 'drop';
+        if (isDropEvent) {
+            console.log('[DROP DEBUG] DataTransfer types:', Array.from(dt.types));
+        }
+        
+        const hasFiles = Array.from(dt.types).some(t => t === 'Files' || t === 'files');
+        if (hasFiles) {
+            if (isDropEvent) console.log('[DROP DEBUG] Has Files type');
+            return true;
+        }
+        
+        // Check for clipboard card type using drag state
+        // We can't reliably read data during dragover due to browser security
+        const hasClipboardCard = dragState.draggedClipboardCard !== null;
+        const hasEmptyCard = dragState.draggedEmptyCard !== null;
+        
+        if (hasClipboardCard || hasEmptyCard) {
+            if (isDropEvent) console.log('[DROP DEBUG] Has clipboard/empty card');
+            return true;
+        }
+        
+        if (dragState.isDragging && (dragState.draggedColumn || dragState.draggedTask) && !dragState.draggedClipboardCard && !dragState.draggedEmptyCard) {
+            if (isDropEvent) console.log('[DROP DEBUG] Internal drag, not external');
+            return false;
+        }
+        
+        const hasUriList = Array.from(dt.types).some(t => t.toLowerCase() === 'text/uri-list');
+        if (isDropEvent) console.log('[DROP DEBUG] Has URI list:', hasUriList);
+        return hasUriList;
+    }
+    
+    function showDropFeedback() {
+        if (dropFeedback) {
+            dropFeedback.classList.add('active');
+        }
+    }
+    
+    function hideDropFeedback() {
+        if (dropFeedback) {
+            dropFeedback.classList.remove('active');
+        }
+        boardContainer.classList.remove('drag-highlight');
+    }
+    
+    // Main drop handler function  
+    function handleExternalDrop(e) {
+        console.log('[DROP DEBUG] handleExternalDrop called');
+        console.log('[DROP DEBUG] Event target:', e.target);
+        console.log('[DROP DEBUG] dragState:', {
+            isDragging: dragState.isDragging,
+            draggedColumn: !!dragState.draggedColumn,
+            draggedTask: !!dragState.draggedTask,
+            draggedClipboardCard: !!dragState.draggedClipboardCard,
+            draggedEmptyCard: !!dragState.draggedEmptyCard
+        });
+        
+        // Prevent default browser behavior
+        e.preventDefault();
+        
+        // Check if this is an internal column/task drag (not clipboard/empty cards)
+        const isInternalDrag = dragState.isDragging && 
+            (dragState.draggedColumn || dragState.draggedTask) && 
+            !dragState.draggedClipboardCard && 
+            !dragState.draggedEmptyCard;
+            
+        if (isInternalDrag) {
+            console.log('[DROP DEBUG] Internal drag detected, skipping external drop handler');
+            return;
+        }
+        
+        // Stop event propagation to prevent duplicate handling
+        e.stopPropagation();
+        
+        // Always clean up visual indicators
+        hideDropFeedback();
+        hideExternalDropIndicator();
+        document.querySelectorAll('.kanban-full-height-column').forEach(col => {
+            col.classList.remove('external-drag-over');
+        });
+        
+        const dt = e.dataTransfer;
+        if (!dt) {
+            console.error('[DROP DEBUG] No dataTransfer');
+            return;
+        }
+        
+        console.log('[DROP DEBUG] DataTransfer types:', Array.from(dt.types));
+        
+        // Priority 1: Check dragState for clipboard/empty cards (most reliable)
+        if (dragState.draggedClipboardCard) {
+            console.log('[DROP DEBUG] Processing clipboard card from dragState');
+            const clipboardData = JSON.stringify({
+                type: 'clipboard-card',
+                task: dragState.draggedClipboardCard
+            });
+            handleClipboardCardDrop(e, clipboardData);
+            dragState.draggedClipboardCard = null;
+            dragState.isDragging = false;
+            return;
+        }
+        
+        if (dragState.draggedEmptyCard) {
+            console.log('[DROP DEBUG] Processing empty card from dragState');
+            const emptyCardData = JSON.stringify({
+                type: 'empty-card',
+                task: dragState.draggedEmptyCard
+            });
+            handleEmptyCardDrop(e, emptyCardData);
+            dragState.draggedEmptyCard = null;
+            dragState.isDragging = false;
+            return;
+        }
+        
+        // Priority 2: Check for files
+        if (dt.files && dt.files.length > 0) {
+            console.log('[DROP DEBUG] Handling file drop');
+            handleVSCodeFileDrop(e, dt.files);
+            return;
+        }
+        
+        // Priority 3: Check text data for special formats
+        const textData = dt.getData('text/plain');
+        console.log('[DROP DEBUG] Text data:', textData);
+        
+        if (textData) {
+            if (textData.startsWith('CLIPBOARD_CARD:')) {
+                console.log('[DROP DEBUG] Handling clipboard card from text');
+                const clipboardData = textData.substring('CLIPBOARD_CARD:'.length);
+                handleClipboardCardDrop(e, clipboardData);
+            } else if (textData.startsWith('EMPTY_CARD:')) {
+                console.log('[DROP DEBUG] Handling empty card from text');
+                const emptyCardData = textData.substring('EMPTY_CARD:'.length);
+                handleEmptyCardDrop(e, emptyCardData);
+            } else if (textData.includes('/')) {
+                // Looks like a file path
+                console.log('[DROP DEBUG] Handling path-like text');
+                handleVSCodeUriDrop(e, textData);
+            } else {
+                // Plain text - create a new card
+                console.log('[DROP DEBUG] Creating new card from plain text');
+                createNewTaskWithContent(
+                    textData,
+                    { x: e.clientX, y: e.clientY },
+                    ''
+                );
+            }
+            return;
+        }
+        
+        // Priority 4: Check for URI list
+        const uriList = dt.getData('text/uri-list');
+        if (uriList) {
+            console.log('[DROP DEBUG] Handling URI list');
+            handleVSCodeUriDrop(e, uriList);
+            return;
+        }
+        
+        console.log('[DROP DEBUG] No suitable data found in drop');
+    }
+    
+    // Register handlers on the container (works for both single row and multi-row)
+    boardContainer.addEventListener('dragover', function(e) {
+        // Always prevent default to allow drops
+        e.preventDefault();
+        
+        // Skip visual indicators for internal column/task drags
+        if (dragState.isDragging && (dragState.draggedColumn || dragState.draggedTask) && 
+            !dragState.draggedClipboardCard && !dragState.draggedEmptyCard) {
+            return; // Don't show external drop indicators during internal drags
+        }
+        
+        // Show drop indicators for external drags
+        const now = Date.now();
+        if (now - lastIndicatorUpdate >= INDICATOR_UPDATE_THROTTLE) {
+            lastIndicatorUpdate = now;
+            
+            // Check if we're over a column (works for both single and multi-row layouts)
+            const column = e.target && e.target.closest ? e.target.closest('.kanban-full-height-column') : null;
+            if (column) {
+                // Allow drops on collapsed columns - they will be unfolded on drop
+                showExternalDropIndicator(column, e.clientY);
+            } else {
+                // Check if we're over a row or spacer in multi-row mode
+                const row = e.target && e.target.closest ? e.target.closest('.kanban-row') : null;
+                const spacer = e.target && e.target.closest ? e.target.closest('.row-drop-zone-spacer') : null;
+                if (row || spacer) {
+                    // Try to find the nearest column (include collapsed columns)
+                    const columns = boardContainer.querySelectorAll('.kanban-full-height-column');
+                    let nearestColumn = null;
+                    let minDistance = Infinity;
+                    
+                    columns.forEach(col => {
+                        const rect = col.getBoundingClientRect();
+                        const distance = Math.abs(rect.left + rect.width / 2 - e.clientX);
+                        if (distance < minDistance) {
+                            minDistance = distance;
+                            nearestColumn = col;
+                        }
+                    });
+                    
+                    if (nearestColumn) {
+                        showExternalDropIndicator(nearestColumn, e.clientY);
+                    } else {
+                        hideExternalDropIndicator();
+                    }
+                } else {
+                    hideExternalDropIndicator();
+                }
+            }
+            showDropFeedback();
+        }
+    }, false);
+    
+    boardContainer.addEventListener('drop', handleExternalDrop, false);
+    
+    boardContainer.addEventListener('dragenter', function(e) {
+        // Skip external file drag handling if we're dragging internal elements
+        if (dragState.isDragging && (dragState.draggedColumn || dragState.draggedTask)) {
+            return; // Don't show external drop feedback during internal drags
+        }
+        
+        if (isExternalFileDrag(e)) {
+            e.preventDefault();
+            showDropFeedback();
+        }
+    }, false);
+    
+    boardContainer.addEventListener('dragleave', function(e) {
+        // More robust check for actually leaving the board
+        const rect = boardContainer.getBoundingClientRect();
+        const isReallyLeaving = e.clientX < rect.left || e.clientX > rect.right || 
+                               e.clientY < rect.top || e.clientY > rect.bottom;
+        
+        if (isReallyLeaving || (!boardContainer.contains(e.relatedTarget) && e.relatedTarget !== null)) {
+            hideDropFeedback();
+            hideExternalDropIndicator();
+        }
+    }, false)
+    
+    // Removed duplicate drop handler that was causing double card creation
+    // The main handler at line 305 already handles all external drops
+    
+    // Document level handlers
+    document.addEventListener('dragover', function(e) {
+        if (!boardContainer.contains(e.target) && isExternalFileDrag(e)) {
+            e.preventDefault();
+        }
+    }, false);
+    
+    document.addEventListener('drop', function(e) {
+        if (!boardContainer.contains(e.target)) {
+            e.preventDefault();
+            // Clean up indicators if drop happens outside board
+            hideDropFeedback();
+            hideExternalDropIndicator();
+        }
+    }, false);
+    
+    // Global dragend handler to ensure cleanup
+    document.addEventListener('dragend', function(e) {
+        console.log('[DROP DEBUG] Global dragend - cleaning up all drag states');
+        
+        // Clean up any lingering indicators when drag ends
+        hideDropFeedback();
+        hideExternalDropIndicator();
+        
+        // Clean up any lingering drag highlights
+        document.querySelectorAll('.kanban-full-height-column').forEach(col => {
+            col.classList.remove('external-drag-over');
+        });
+        
+        // Reset ALL drag states to ensure clean state
+        if (dragState.draggedClipboardCard) {
+            dragState.draggedClipboardCard = null;
+        }
+        if (dragState.draggedEmptyCard) {
+            dragState.draggedEmptyCard = null;
+        }
+        if (dragState.draggedTask) {
+            dragState.draggedTask = null;
+            dragState.originalTaskParent = null;
+            dragState.originalTaskNextSibling = null;
+            dragState.originalTaskIndex = -1;
+        }
+        if (dragState.draggedColumn) {
+            dragState.draggedColumn = null;
+            dragState.draggedColumnId = null;
+            dragState.originalDataIndex = -1;
+        }
+        
+        // Always reset the main flags
+        dragState.isDragging = false;
+        
+        console.log('[DROP DEBUG] Drag state after cleanup:', {
+            isDragging: dragState.isDragging,
+            draggedColumn: !!dragState.draggedColumn,
+            draggedTask: !!dragState.draggedTask,
+            draggedClipboardCard: !!dragState.draggedClipboardCard,
+            draggedEmptyCard: !!dragState.draggedEmptyCard
+        });
+    }, false);
+    
+}
+
+
+function handleClipboardCardDrop(e, clipboardData) {
+    
+    try {
+        const parsedData = JSON.parse(clipboardData);
+        
+        // Extract the task data
+        const taskData = parsedData.task || parsedData;
+        
+        const title = taskData.title || taskData.content || parsedData.content || 'New Card';
+        const description = taskData.description || '';
+        
+        
+        createNewTaskWithContent(
+            title,
+            { x: e.clientX, y: e.clientY },
+            description
+        );
+    } catch (error) {
+        console.error('[DROP DEBUG] Failed to parse clipboard card data:', error);
+        console.error('[DROP DEBUG] Raw data was:', clipboardData);
+        // Fallback: treat as plain text
+        createNewTaskWithContent(
+            'Clipboard Content',
+            { x: e.clientX, y: e.clientY },
+            clipboardData
+        );
+    }
+}
+
+function handleEmptyCardDrop(e, emptyCardData) {
+    
+    try {
+        const parsedData = JSON.parse(emptyCardData);
+        
+        // Create empty task
+        
+        createNewTaskWithContent(
+            '',
+            { x: e.clientX, y: e.clientY },
+            ''
+        );
+    } catch (error) {
+        console.error('[DROP DEBUG] Failed to parse empty card data:', error);
+        console.error('[DROP DEBUG] Raw data was:', emptyCardData);
+        // Fallback: create empty task anyway
+        createNewTaskWithContent(
+            '',
+            { x: e.clientX, y: e.clientY },
+            ''
+        );
+    }
+}
+
+function handleVSCodeFileDrop(e, files) {
+    
+    const file = files[0];
+    const fileName = file.name;
+    
+    const activeEditor = getActiveTextEditor();
+    
+    const message = {
+        type: 'handleFileDrop',
+        fileName: fileName,
+        dropPosition: {
+            x: e.clientX,
+            y: e.clientY
+        },
+        activeEditor: activeEditor
+    };
+    
+    vscode.postMessage(message);
+}
+
+
+function handleVSCodeUriDrop(e, uriData) {
+
+    const uris = uriData.split('\n').filter(uri => uri.trim()).filter(uri => {
+        const isFile = uri.startsWith('file://') || (uri.includes('/') && !uri.includes('task_') && !uri.includes('col_'));
+        return isFile;
+    });
+    
+    if (uris.length > 0) {
+        vscode.postMessage({
+            type: 'handleUriDrop',
+            uris: uris,
+            dropPosition: {
+                x: e.clientX,
+                y: e.clientY
+            },
+            activeEditor: getActiveTextEditor()
+        });
+    } else {
+        vscode.postMessage({
+            type: 'showMessage',
+            text: 'Could not process the dropped file. Please try dragging from the Explorer panel.'
+        });
+    }
+}
+
+function getActiveTextEditor() {
+
+    if (taskEditor.currentEditor) {
+        const editor = taskEditor.currentEditor;
+        return {
+            type: editor.type.replace('task-', '').replace('-', '-'),
+            taskId: editor.taskId,
+            columnId: editor.columnId,
+            cursorPosition: editor.element.selectionStart || 0,
+            element: editor.element
+        };
+    }
+    
+    return null;
+}
+
+/**
+ * Creates new task from dropped content
+ * Purpose: Convert external drops to tasks
+ * Used by: File drops, clipboard drops, empty card drops
+ * @param {string} content - Task title content
+ * @param {Object} dropPosition - Column and index info
+ * @param {string} description - Optional description
+ * Side effects: Sends create task message to VS Code
+ */
+function createNewTaskWithContent(content, dropPosition, description = '') {
+    console.log('[DROP DEBUG] createNewTaskWithContent called with:', { content, dropPosition, description });
+    
+    // Check board availability - NEW CACHE SYSTEM
+    
+    if (!window.cachedBoard) {
+        console.error('[DROP DEBUG] No board on window.cachedBoard');
+        vscode.postMessage({ 
+            type: 'showMessage', 
+            text: 'Cannot create task: No board loaded' 
+        });
+        return;
+    }
+    
+    if (!window.cachedBoard.columns || window.cachedBoard.columns.length === 0) {
+        console.error('[DROP DEBUG] Board has no columns');
+        vscode.postMessage({ 
+            type: 'showMessage', 
+            text: 'Cannot create task: No columns available' 
+        });
+        return;
+    }
+    
+    // Find target column
+    let targetColumnId = null;
+    let insertionIndex = -1;
+    
+    const elementAtPoint = document.elementFromPoint(dropPosition.x, dropPosition.y);
+    console.log('[DROP DEBUG] Element at drop point:', elementAtPoint);
+    
+    // Try multiple strategies to find the column
+    let columnElement = elementAtPoint?.closest('.kanban-full-height-column');
+    
+    // If we didn't find a column, try the parent elements
+    if (!columnElement) {
+        // Check if we're on a row
+        const row = elementAtPoint?.closest('.kanban-row');
+        if (row) {
+            console.log('[DROP DEBUG] Found row, looking for column in row');
+            // Find the column that contains this x position
+            const columns = row.querySelectorAll('.kanban-full-height-column');
+            for (const col of columns) {
+                const rect = col.getBoundingClientRect();
+                if (dropPosition.x >= rect.left && dropPosition.x <= rect.right) {
+                    columnElement = col;
+                    break;
+                }
+            }
+        }
+    }
+    
+    console.log('[DROP DEBUG] Column element after strategies:', columnElement);
+    
+    if (columnElement) {
+        targetColumnId = columnElement.dataset.columnId;
+        
+        // Unfold the column if it's collapsed
+        if (columnElement.classList.contains('collapsed')) {
+            console.log('[DROP DEBUG] Column is collapsed, unfolding before drop');
+            if (typeof unfoldColumnIfCollapsed === 'function') {
+                unfoldColumnIfCollapsed(targetColumnId);
+            }
+        }
+        
+        insertionIndex = calculateInsertionIndex(columnElement, dropPosition.y);
+        console.log('[DROP DEBUG] Found column:', targetColumnId, 'at index:', insertionIndex);
+    } else {
+        console.log('[DROP DEBUG] No direct column found, searching for nearest');
+        const columns = document.querySelectorAll('.kanban-full-height-column'); // Allow collapsed columns
+        let minDistance = Infinity;
+        
+        columns.forEach(column => {
+            const rect = column.getBoundingClientRect();
+            const distX = Math.abs((rect.left + rect.right) / 2 - dropPosition.x);
+            const distY = Math.abs((rect.top + rect.bottom) / 2 - dropPosition.y);
+            const distance = Math.sqrt(distX * distX + distY * distY);
+            
+            if (distance < minDistance) {
+                minDistance = distance;
+                targetColumnId = column.dataset.columnId;
+                
+                // Unfold the nearest column if it's collapsed
+                if (column.classList.contains('collapsed')) {
+                    console.log('[DROP DEBUG] Nearest column is collapsed, unfolding');
+                    if (typeof unfoldColumnIfCollapsed === 'function') {
+                        unfoldColumnIfCollapsed(targetColumnId);
+                    }
+                }
+                
+                insertionIndex = calculateInsertionIndex(column, dropPosition.y);
+            }
+        });
+        
+        if (targetColumnId) {
+            console.log('[DROP DEBUG] Using nearest column:', targetColumnId);
+        }
+    }
+    
+    if (!targetColumnId && window.cachedBoard.columns.length > 0) {
+        console.log('[DROP DEBUG] No target column yet, using first available column');
+        // Try non-collapsed first, then any column
+        let fallbackColumn = window.cachedBoard.columns.find(col => 
+            !window.collapsedColumns || !window.collapsedColumns.has(col.id)
+        );
+        
+        if (!fallbackColumn) {
+            // If all columns are collapsed, use the first one and unfold it
+            fallbackColumn = window.cachedBoard.columns[0];
+            console.log('[DROP DEBUG] All columns collapsed, using first column and unfolding');
+        }
+        
+        if (fallbackColumn) {
+            targetColumnId = fallbackColumn.id;
+            
+            // Unfold if collapsed
+            if (typeof unfoldColumnIfCollapsed === 'function') {
+                unfoldColumnIfCollapsed(targetColumnId);
+            }
+            
+            insertionIndex = -1;
+            console.log('[DROP DEBUG] Using fallback column:', targetColumnId);
+        }
+    }
+    
+    if (targetColumnId) {
+        const taskData = {
+            title: content,
+            description: description
+        };
+        
+        const message = {
+            type: 'addTaskAtPosition',
+            columnId: targetColumnId,
+            taskData: taskData,
+            insertionIndex: insertionIndex
+        };
+        
+        console.log('[DROP DEBUG] Sending message to VS Code:', message);
+        vscode.postMessage(message);
+    } else {
+        console.error('[DROP DEBUG] Could not find any suitable column');
+        vscode.postMessage({ 
+            type: 'showMessage', 
+            text: 'Could not find a suitable column. Please ensure at least one column is not collapsed.' 
+        });
+    }
+}
+
+
+function calculateInsertionIndex(column, clientY) {
+
+    const tasksContainer = column.querySelector('.tasks-container');
+    if (!tasksContainer) {
+        return -1;
+    }
+    
+    const tasks = Array.from(tasksContainer.children);
+    
+    if (tasks.length === 0) {
+        return 0;
+    }
+    
+    for (let i = 0; i < tasks.length; i++) {
+        const taskRect = tasks[i].getBoundingClientRect();
+        const taskCenter = taskRect.top + taskRect.height / 2;
+        
+        if (clientY < taskCenter) {
+            return i;
+        }
+    }
+    
+    return -1;
+}
+
+// Helper function to restore original column position
+function restoreColumnPosition() {
+
+    if (dragState.draggedColumn && dragState.originalColumnIndex >= 0) {
+        const board = document.getElementById('kanban-board');
+        const columns = Array.from(board.querySelectorAll('.kanban-full-height-column'));
+        
+        // Remove from current position
+        if (dragState.draggedColumn.parentNode === board) {
+            board.removeChild(dragState.draggedColumn);
+        }
+        
+        // Insert back to original position
+        if (dragState.originalColumnNextSibling) {
+            board.insertBefore(dragState.draggedColumn, dragState.originalColumnNextSibling);
+        } else if (dragState.originalColumnIndex >= columns.length) {
+            // Was last item
+            const addColumnBtn = board.querySelector('.add-column-btn');
+            if (addColumnBtn) {
+                board.insertBefore(dragState.draggedColumn, addColumnBtn);
+            } else {
+                board.appendChild(dragState.draggedColumn);
+            }
+        } else {
+            // Insert at index
+            const targetColumn = columns[dragState.originalColumnIndex];
+            if (targetColumn && targetColumn !== dragState.draggedColumn) {
+                board.insertBefore(dragState.draggedColumn, targetColumn);
+            }
+        }
+        
+        dragState.draggedColumn.classList.remove('drag-source-hidden');
+    }
+}
+
+// Helper function to restore original task position
+function restoreTaskPosition() {
+
+    if (dragState.draggedTask && dragState.originalTaskParent) {
+        // Remove from current position
+        if (dragState.draggedTask.parentNode) {
+            dragState.draggedTask.parentNode.removeChild(dragState.draggedTask);
+        }
+        
+        // Insert back to original position
+        if (dragState.originalTaskNextSibling) {
+            dragState.originalTaskParent.insertBefore(dragState.draggedTask, dragState.originalTaskNextSibling);
+        } else {
+            dragState.originalTaskParent.appendChild(dragState.draggedTask);
+        }
+        
+        dragState.draggedTask.classList.remove('drag-source-hidden');
+    }
+}
+
+function setupRowDragAndDrop() {
+    const boardElement = document.getElementById('kanban-board');
+    const rows = boardElement.querySelectorAll('.kanban-row');
+    
+    rows.forEach(row => {
+        row.addEventListener('dragover', e => {
+            // Only handle dragover for column dragging, let external drags bubble up  
+            if (!dragState.draggedColumn || dragState.draggedClipboardCard || dragState.draggedEmptyCard) return;
+            
+            e.preventDefault();
+            e.stopPropagation();
+            
+            // Visual feedback (this is cheap, just adding a class)
+            if (!row.classList.contains('drag-over')) {
+                row.classList.add('drag-over');
+            }
+            
+            // Find insertion point in this row
+            const columnsInRow = Array.from(row.querySelectorAll('.kanban-full-height-column:not(.dragging)'));
+            const mouseX = e.clientX;
+            
+            let targetPosition = null;
+            for (const col of columnsInRow) {
+                const rect = col.getBoundingClientRect();
+                if (mouseX < rect.left + rect.width / 2) {
+                    targetPosition = col;
+                    break;
+                }
+            }
+            
+            // Default to end position if not found
+            if (!targetPosition) {
+                const addBtn = row.querySelector('.add-column-btn');
+                targetPosition = addBtn || null;
+            }
+            
+            // Only move if position changed
+            if (dragState.lastRowDropTarget !== targetPosition || dragState.lastRow !== row) {
+                dragState.lastRowDropTarget = targetPosition;
+                dragState.lastRow = row;
+                
+                // Move the dragged column to this position
+                if (targetPosition) {
+                    if (dragState.draggedColumn.nextSibling !== targetPosition) {
+                        row.insertBefore(dragState.draggedColumn, targetPosition);
+                    }
+                } else {
+                    if (dragState.draggedColumn.parentNode !== row || 
+                        dragState.draggedColumn !== row.lastElementChild) {
+                        row.appendChild(dragState.draggedColumn);
+                    }
+                }
+                
+                // Update the row attribute
+                const rowNumber = parseInt(row.getAttribute('data-row-number') || '1');
+                dragState.draggedColumn.setAttribute('data-row', rowNumber);
+            }
+        });
+        
+        row.addEventListener('dragleave', e => {
+            if (!row.contains(e.relatedTarget)) {
+                row.classList.remove('drag-over');
+            }
+        });
+        
+        row.addEventListener('drop', e => {
+            // Only handle drops for column dragging, let external drops bubble up
+            if (dragState.draggedColumn && !dragState.draggedClipboardCard && !dragState.draggedEmptyCard) {
+                e.preventDefault();
+                e.stopPropagation();
+                row.classList.remove('drag-over');
+                
+                // Clear the row tracking
+                dragState.lastRowDropTarget = null;
+                dragState.lastRow = null;
+            }
+        });
+    });
+}
+
+function calculateColumnDropIndexInRow(draggedColumn) {
+
+    if (!currentBoard || !currentBoard.columns) return -1;
+    
+    const boardElement = document.getElementById('kanban-board');
+    const columnId = draggedColumn.getAttribute('data-column-id');
+    
+    // Get all columns in their visual order
+    let allColumnsInOrder = [];
+    
+    // If multi-row layout
+    const rows = boardElement.querySelectorAll('.kanban-row');
+    if (rows.length > 0) {
+        rows.forEach(row => {
+            const columnsInRow = row.querySelectorAll('.kanban-full-height-column');
+            columnsInRow.forEach(col => {
+                allColumnsInOrder.push(col.getAttribute('data-column-id'));
+            });
+        });
+    } else {
+        // Single row layout
+        const columns = boardElement.querySelectorAll('.kanban-full-height-column');
+        columns.forEach(col => {
+            allColumnsInOrder.push(col.getAttribute('data-column-id'));
+        });
+    }
+    
+    // Find the target index in the data model
+    const visualIndex = allColumnsInOrder.indexOf(columnId);
+    
+    // Map visual order to data model order
+    let targetIndex = 0;
+    for (let i = 0; i < visualIndex; i++) {
+        const colId = allColumnsInOrder[i];
+        if (currentBoard.columns.findIndex(c => c.id === colId) !== -1) {
+            targetIndex++;
+        }
+    }
+    
+    return targetIndex;
+}
+
+function calculateColumnDropIndex(boardElement, draggedColumn) {
+
+    const columns = Array.from(boardElement.querySelectorAll('.kanban-full-height-column'));
+    const currentIndex = columns.indexOf(draggedColumn);
+    
+    if (!currentBoard || !currentBoard.columns) return -1;
+    
+    // Map DOM position to data model position
+    const columnId = draggedColumn.getAttribute('data-column-id');
+    let targetIndex = 0;
+    
+    for (let i = 0; i < currentIndex; i++) {
+        const col = columns[i];
+        const colId = col.getAttribute('data-column-id');
+        const dataIndex = currentBoard.columns.findIndex(c => c.id === colId);
+        if (dataIndex !== -1) {
+            targetIndex++;
+        }
+    }
+    
+    return targetIndex;
+}
+
+/**
+ * Sets up drag and drop for task elements
+ * Purpose: Enable dragging tasks between columns
+ * Used by: setupDragAndDrop() after board render
+ * Side effects: Makes tasks draggable, adds drop zones
+ */
+function setupTaskDragAndDrop() {
+
+    // Get all columns across all rows
+    const boardElement = document.getElementById('kanban-board');
+    const allColumns = boardElement.querySelectorAll('.kanban-full-height-column');
+    
+    allColumns.forEach(columnElement => {
+        const columnId = columnElement.dataset.columnId;
+        const tasksContainer = columnElement.querySelector('.tasks-container');
+
+        if (!tasksContainer) return;
+
+        tasksContainer.addEventListener('dragover', e => {
+            e.preventDefault();
+            
+            if (!dragState.draggedTask) return;
+            
+            const afterElement = getDragAfterTaskElement(tasksContainer, e.clientY);
+            
+            if (afterElement == null) {
+                // Insert at the end, but before the add button if it exists
+                const addButton = tasksContainer.querySelector('.add-task-btn');
+                if (addButton) {
+                    tasksContainer.insertBefore(dragState.draggedTask, addButton);
+                } else {
+                    tasksContainer.appendChild(dragState.draggedTask);
+                }
+            } else if (afterElement !== dragState.draggedTask) {
+                // Insert before the after element
+                tasksContainer.insertBefore(dragState.draggedTask, afterElement);
+            }
+            
+            // Add transition classes for smooth movement
+            tasksContainer.querySelectorAll('.task-item').forEach(task => {
+                if (task !== dragState.draggedTask) {
+                    task.classList.add('drag-transitioning');
+                }
+            });
+        });
+
+        tasksContainer.addEventListener('dragleave', e => {
+            if (!columnElement.contains(e.relatedTarget)) {
+                columnElement.classList.remove('drag-over');
+            }
+        });
+
+        tasksContainer.addEventListener('drop', e => {
+            e.preventDefault();
+            columnElement.classList.remove('drag-over');
+            
+            // The actual position change is handled in dragend
+        });
+
+        // Setup drag handles for all tasks in this column
+        columnElement.querySelectorAll('.task-drag-handle').forEach(handle => {
+            setupTaskDragHandle(handle);
+        });
+    });
+}
+
+function setupTaskDragHandle(handle) {
+
+    handle.draggable = true;
+    
+    handle.addEventListener('dragstart', e => {
+        const taskItem = e.target && e.target.closest ? e.target.closest('.task-item') : null;
+        if (taskItem) {
+            e.stopPropagation();
+            const taskId = taskItem.dataset.taskId;
+            const columnId = taskItem.dataset.columnId;
+            
+            // Store original position
+            dragState.draggedTask = taskItem;
+            dragState.originalTaskParent = taskItem.parentNode;
+            dragState.originalTaskNextSibling = taskItem.nextSibling;
+            dragState.originalTaskIndex = Array.from(dragState.originalTaskParent.children).indexOf(taskItem);
+            dragState.isDragging = true; // IMPORTANT: Set this BEFORE setting data
+            
+            // Set multiple data formats
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', `kanban-task:${taskId}`); // Add prefix
+            e.dataTransfer.setData('application/kanban-task', taskId);
+            e.dataTransfer.setData('application/x-kanban-task', taskId); // Fallback
+            
+            // Make the task semi-transparent
+            taskItem.classList.add('dragging', 'drag-preview');
+            
+        }
+    });
+
+    handle.addEventListener('dragend', e => {
+
+        const taskItem = e.target && e.target.closest ? e.target.closest('.task-item') : null;
+        if (taskItem) {
+            // Clean up drag state FIRST
+            dragState.isDragging = false;
+            
+            // Remove all visual feedback
+            taskItem.classList.remove('dragging', 'drag-preview');
+            document.querySelectorAll('.task-item').forEach(task => {
+                task.classList.remove('drag-transitioning');
+            });
+            
+            // Get the final position
+            const finalParent = taskItem.parentNode;
+            const finalColumnElement = finalParent?.closest('.kanban-full-height-column');
+            const finalColumnId = finalColumnElement?.dataset.columnId;
+            
+            if (finalParent && finalColumnId) {
+                const originalColumnElement = dragState.originalTaskParent?.closest('.kanban-full-height-column');
+                const originalColumnId = originalColumnElement?.dataset.columnId;
+                
+                const finalIndex = Array.from(finalParent.children).indexOf(taskItem);
+                
+                // Check if position actually changed
+                const positionChanged = finalParent !== dragState.originalTaskParent || 
+                                       finalIndex !== dragState.originalTaskIndex;
+                
+                if (positionChanged && originalColumnId) {
+                    // DON'T restore position - keep the preview position
+                    // Calculate the proper index for the data model
+                    const dropIndex = finalIndex >= 0 ? finalIndex : 0;
+                    
+                    // Unfold the destination column if it's collapsed
+                    if (typeof unfoldColumnIfCollapsed === 'function') {
+                        unfoldColumnIfCollapsed(finalColumnId);
+                    }
+                    
+                    // NEW CACHE SYSTEM: Update cached board directly
+                    if (window.cachedBoard) {
+                        const taskId = taskItem.dataset.taskId;
+                        
+                        // SAVE UNDO STATE BEFORE MAKING CHANGES (for both same-column and cross-column moves)
+                        vscode.postMessage({ 
+                            type: 'saveUndoState', 
+                            operation: originalColumnId !== finalColumnId ? 'moveTaskViaDrag' : 'reorderTaskViaDrag', 
+                            taskId: taskId,
+                            fromColumnId: originalColumnId,
+                            toColumnId: finalColumnId,
+                            currentBoard: window.cachedBoard
+                        });
+                        
+                        // Find and remove task from original column
+                        const originalColumn = window.cachedBoard.columns.find(col => col.id === originalColumnId);
+                        const finalColumn = window.cachedBoard.columns.find(col => col.id === finalColumnId);
+                        
+                        if (originalColumn && finalColumn) {
+                            const taskIndex = originalColumn.tasks.findIndex(t => t.id === taskId);
+                            if (taskIndex >= 0) {
+                                const [task] = originalColumn.tasks.splice(taskIndex, 1);
+                                
+                                // Add task to new column at correct position
+                                const insertIndex = Math.min(dropIndex, finalColumn.tasks.length);
+                                finalColumn.tasks.splice(insertIndex, 0, task);
+                                
+                                if (originalColumnId !== finalColumnId) {
+                                } else {
+                                }
+                                
+                                // Also update currentBoard for compatibility
+                                if (window.currentBoard !== window.cachedBoard) {
+                                    const currentOriginal = window.currentBoard.columns.find(col => col.id === originalColumnId);
+                                    const currentFinal = window.currentBoard.columns.find(col => col.id === finalColumnId);
+                                    if (currentOriginal && currentFinal) {
+                                        const currentTaskIndex = currentOriginal.tasks.findIndex(t => t.id === taskId);
+                                        if (currentTaskIndex >= 0) {
+                                            const [currentTask] = currentOriginal.tasks.splice(currentTaskIndex, 1);
+                                            currentFinal.tasks.splice(insertIndex, 0, currentTask);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    
+                    // NEW CACHE SYSTEM: Mark as unsaved  
+                    if (typeof markUnsavedChanges === 'function') {
+                        markUnsavedChanges();
+                    }
+                }
+            }
+            
+            // At the very end:
+            dragState.draggedTask = null;
+            dragState.originalTaskParent = null;
+            dragState.originalTaskNextSibling = null;
+            dragState.originalTaskIndex = -1;
+            dragState.isDragging = false; // Extra safety
+        }
+    });
+    
+    // Add ESC key handler to cancel task drag
+    if (!handle.hasEscListener) {
+        handle.hasEscListener = true;
+        document.addEventListener('keydown', e => {
+            if (e.key === 'Escape' && dragState.isDragging && dragState.draggedTask) {
+                restoreTaskPosition();
+                dragState.draggedTask.classList.remove('dragging', 'drag-preview');
+                
+                // Reset drag state
+                dragState.draggedTask = null;
+                dragState.originalTaskParent = null;
+                dragState.originalTaskNextSibling = null;
+                dragState.originalTaskIndex = -1;
+                dragState.isDragging = false;
+            }
+        });
+    }
+}
+
+function getDragAfterTaskElement(container, y) {
+
+    const draggableElements = [...container.querySelectorAll('.task-item')].filter(el => el !== dragState.draggedTask);
+    const addButton = container.querySelector('.add-task-btn');
+    
+    // If dragging over or near the add button area, treat it as dropping at the end
+    if (addButton) {
+        const addButtonBox = addButton.getBoundingClientRect();
+        if (y >= addButtonBox.top - 10) { // Add 10px buffer above the button
+            // Return null to indicate dropping at the end (but before the add button)
+            return null;
+        }
+    }
+    
+    return draggableElements.reduce((closest, child) => {
+        const box = child.getBoundingClientRect();
+        const offset = y - box.top - box.height / 2;
+        
+        if (offset < 0 && offset > closest.offset) {
+            return { offset: offset, element: child };
+        } else {
+            return closest;
+        }
+    }, { offset: Number.NEGATIVE_INFINITY }).element;
+}
+
+function calculateTaskDropIndex(tasksContainer, draggedTask, event) {
+
+    const tasks = Array.from(tasksContainer.children);
+    const currentIndex = tasks.indexOf(draggedTask);
+    
+    // Return the current index in the DOM
+    return currentIndex >= 0 ? currentIndex : 0;
+}
+
+/**
+ * Calculates insertion index based on mouse position
+ * Purpose: Determine where to insert dropped task
+ * Used by: Task drop operations
+ * @param {HTMLElement} tasksContainer - Target container
+ * @param {number} clientY - Mouse Y position
+ * @returns {number} Insertion index
+ */
+function calculateDropIndex(tasksContainer, clientY) {
+
+    const tasks = Array.from(tasksContainer.children);
+    let dropIndex = tasks.length;
+
+    for (let i = 0; i < tasks.length; i++) {
+        const taskElement = tasks[i];
+        const rect = taskElement.getBoundingClientRect();
+        const taskCenter = rect.top + rect.height / 2;
+
+        if (clientY < taskCenter) {
+            dropIndex = i;
+            break;
+        }
+    }
+
+    return dropIndex;
+}
+
+function getOriginalColumnIndex(columnId) {
+    if (!currentBoard || !currentBoard.columns) return -1;
+    return currentBoard.columns.findIndex(col => col.id === columnId);
+}
+
+// Drag and drop setup
+function setupDragAndDrop() {
+
+    // Clear any existing drag state when setting up
+    dragState = {
+        draggedColumn: null,
+        draggedColumnId: null,
+        originalColumnIndex: -1,
+        originalColumnNextSibling: null,
+        originalColumnParent: null,
+        originalDataIndex: -1,
+        draggedTask: null,
+        originalTaskIndex: -1,
+        originalTaskParent: null,
+        originalTaskNextSibling: null,
+        isDragging: false,  // This is the key flag
+        lastValidDropTarget: null,
+        lastDropTarget: null,
+        lastRowDropTarget: null,
+        lastRow: null,
+        targetRowNumber: null,
+        targetPosition: null,
+        finalRowNumber: null,
+        draggedClipboardCard: null,
+        draggedEmptyCard: null
+    };
+    
+    // Only set up global drag/drop once to prevent multiple listeners
+    if (!dragDropInitialized) {
+        setupGlobalDragAndDrop();
+        dragDropInitialized = true;
+    } else {
+    }
+    
+    // Always refresh column, task, and row drag/drop since DOM changes
+    setupRowDragAndDrop(); // Setup rows first
+    setupColumnDragAndDrop(); // Then columns
+    setupTaskDragAndDrop(); // Then tasks
+}
+
+/**
+ * Sets up drag and drop for column reordering
+ * Purpose: Enable column rearrangement
+ * Used by: setupDragAndDrop() after board render
+ * Side effects: Makes column headers draggable
+ */
+function setupColumnDragAndDrop() {
+
+    const boardElement = document.getElementById('kanban-board');
+    const columns = boardElement.querySelectorAll('.kanban-full-height-column');
+
+    columns.forEach(column => {
+        const dragHandle = column.querySelector('.column-drag-handle');
+        if (!dragHandle) return;
+
+        dragHandle.addEventListener('dragstart', e => {
+            const columnElement = column;
+            const columnId = columnElement.getAttribute('data-column-id');
+            
+            // Find the original position in the data model
+            const originalIndex = currentBoard.columns.findIndex(c => c.id === columnId);
+            
+            // Store drag state
+            dragState.draggedColumn = columnElement;
+            dragState.draggedColumnId = columnId;
+            dragState.originalDataIndex = originalIndex;
+            dragState.isDragging = true;
+            dragState.lastDropTarget = null;  // Track last drop position
+            
+            // Set drag data
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', `kanban-full-height-column:${columnId}`);
+            
+            // Visual feedback
+            columnElement.classList.add('dragging', 'drag-preview');
+            
+        });
+
+        dragHandle.addEventListener('dragend', e => {
+            
+            const columnElement = column;
+            const columnId = dragState.draggedColumnId;
+            
+            // Clean up visual feedback
+            columnElement.classList.remove('dragging', 'drag-preview');
+            document.querySelectorAll('.kanban-full-height-column').forEach(col => {
+                col.classList.remove('drag-over', 'drag-transitioning');
+            });
+            document.querySelectorAll('.kanban-row').forEach(row => {
+                row.classList.remove('drag-over');
+            });
+            
+            // Calculate target position based on where the column is in the DOM now
+            const allColumns = Array.from(boardElement.querySelectorAll('.kanban-full-height-column'));
+            const targetDOMIndex = allColumns.indexOf(columnElement);
+            
+            // Map DOM position to data model position
+            // Build the new order based on current DOM state
+            const newOrder = allColumns.map(col => col.getAttribute('data-column-id'));
+            const targetDataIndex = newOrder.indexOf(columnId);
+            
+            // Get row number
+            const parentRow = columnElement.closest('.kanban-row');
+            const newRow = parentRow ? parseInt(parentRow.getAttribute('data-row-number') || '1') : 1;
+            
+            
+            // NEW CACHE SYSTEM: Update cached board directly
+            if (window.cachedBoard) {
+                // Reorder columns in cached board to match DOM order
+                const reorderedColumns = newOrder.map(colId => 
+                    window.cachedBoard.columns.find(col => col.id === colId)
+                ).filter(Boolean);
+                
+                window.cachedBoard.columns = reorderedColumns;
+                
+                // Also update currentBoard for compatibility
+                if (window.currentBoard !== window.cachedBoard) {
+                    const currentReordered = newOrder.map(colId => 
+                        window.currentBoard.columns.find(col => col.id === colId)
+                    ).filter(Boolean);
+                    window.currentBoard.columns = currentReordered;
+                }
+            }
+            
+            // NEW CACHE SYSTEM: Mark as unsaved
+            if (typeof markUnsavedChanges === 'function') {
+                markUnsavedChanges(); 
+            }
+            
+            // Reset drag state
+            dragState.draggedColumn = null;
+            dragState.draggedColumnId = null;
+            dragState.originalDataIndex = -1;
+            dragState.isDragging = false;
+            dragState.lastDropTarget = null;
+        });
+
+        column.addEventListener('dragover', e => {
+            if (!dragState.draggedColumn || dragState.draggedColumn === column) return;
+            
+            e.preventDefault();
+            
+            const rect = column.getBoundingClientRect();
+            const midpoint = rect.left + rect.width / 2;
+            
+            // Determine target position
+            let targetElement;
+            let insertBefore = false;
+            
+            if (e.clientX < midpoint) {
+                targetElement = column;
+                insertBefore = true;
+            } else {
+                targetElement = column.nextSibling;
+                insertBefore = false;
+            }
+            
+            // Only move if it's a different position than last time
+            if (dragState.lastDropTarget !== targetElement) {
+                dragState.lastDropTarget = targetElement;
+                
+                if (insertBefore) {
+                    // Only move if not already there
+                    if (dragState.draggedColumn.nextSibling !== column) {
+                        column.parentNode.insertBefore(dragState.draggedColumn, column);
+                    }
+                } else {
+                    // Only move if not already there
+                    if (targetElement && dragState.draggedColumn.nextSibling !== targetElement) {
+                        column.parentNode.insertBefore(dragState.draggedColumn, targetElement);
+                    } else if (!targetElement && dragState.draggedColumn !== column.parentNode.lastElementChild) {
+                        column.parentNode.appendChild(dragState.draggedColumn);
+                    }
+                }
+            }
+        });
+    });
+}
+
+function calculateColumnNewPosition(draggedColumn) {
+
+    if (!currentBoard || !currentBoard.columns) return 0;
+    
+    const boardElement = document.getElementById('kanban-board');
+    const columnId = draggedColumn.getAttribute('data-column-id');
+    
+    // Build the desired final order of ALL columns based on current DOM state
+    let desiredOrder = [];
+    
+    // Check if we have multi-row layout
+    const rows = boardElement.querySelectorAll('.kanban-row');
+    if (rows.length > 0) {
+        // Multi-row layout - collect columns row by row, left to right
+        rows.forEach(row => {
+            const columnsInRow = row.querySelectorAll('.kanban-full-height-column');
+            columnsInRow.forEach(col => {
+                const colId = col.getAttribute('data-column-id');
+                if (colId) {
+                    desiredOrder.push(colId);
+                }
+            });
+        });
+    } else {
+        // Single row layout
+        const columns = boardElement.querySelectorAll('.kanban-full-height-column');
+        columns.forEach(col => {
+            const colId = col.getAttribute('data-column-id');
+            if (colId) {
+                desiredOrder.push(colId);
+            }
+        });
+    }
+    
+    // Find where our dragged column should be in the final order
+    const targetPosition = desiredOrder.indexOf(columnId);
+    
+    
+    return targetPosition >= 0 ? targetPosition : 0;
+}

@@ -640,6 +640,8 @@ please write the corresponding code. Always write out full functions and where t
 
 ### General initial request!
 
+this is currently a vscode extension. make it run as a standalone node application preserving all the current features. you might ask me to do tests if you need, othervise do all the changes yourself. you are finished when i tell you after a test i conduct every 20 iterations.
+
 think carefully how to solve each of the problems. when thinking about a solution, also think about reasons why it could be prevented to work correctly. and think of aspects influencing the way you solve it. when implementing new functions, evaluate wether there is a similar function that might well be changed. then consider how complex fixing the other usage os the function would be. allways explain your planned changes first. keep the changes as minimal as possible, but DRY programming should allways be considered first. tell me if you see something that might be reused, or if you see something not being used anymore. also cleaning up and removing is equally important if it does not sacrifice existing functionality. for this allways document the changes, so obsolete functions can easily be detected. 
 
 if a task i give is ambigious, ask me before starting to work on it. for example storing or saving might refer to the filesystem or to the cache.

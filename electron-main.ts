@@ -33,9 +33,21 @@ class ElectronKanbanApp {
 
             // Load file from command line argument if provided
             const args = process.argv.slice(2);
-            if (args.length > 0) {
+            console.log('All arguments:', args);
+            
+            // Find the actual markdown file (skip node-specific args like -r, register flags, etc.)
+            const fileArg = args.find(arg => 
+                !arg.startsWith('-') && 
+                !arg.includes('ts-node') && 
+                !arg.includes('register') &&
+                !arg.includes('transpile-only') &&
+                arg.endsWith('.md')
+            );
+            
+            if (fileArg) {
+                console.log('Loading file from command line:', fileArg);
                 setTimeout(() => {
-                    this.loadFile(path.resolve(args[0]));
+                    this.loadFile(path.resolve(fileArg));
                 }, 500);
             }
         });

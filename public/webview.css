@@ -1499,6 +1499,14 @@ button.file-bar-menu-item {
   display: block;
 } */
 
+/* Fallback CSS hover for file bar submenus when JS handlers aren't attached yet */
+.file-bar-menu-item.has-submenu:hover .file-bar-menu-submenu {
+  display: block !important;
+  position: fixed;
+  z-index: 2147483647;
+  right: 180px; /* Position to the left of the main dropdown menu */
+}
+
 .donut-menu-submenu button.donut-menu-item,
 .file-bar-menu-submenu button.file-bar-menu-item {
   display: block;

@@ -4,6 +4,7 @@
   "description": "Kanban board for Markdown files, compatible with obsidian kanban boards",
   "publisher": "ludos",
   "version": "0.10.50",
+  "main": "electron-main.js",
   "engines": {
     "vscode": "^1.74.0"
   },
@@ -1830,6 +1831,8 @@
   },
   "scripts": {
     "start": "node server.js",
+    "electron": "electron electron-main.js",
+    "electron-dev": "nodemon --exec electron electron-main.js",
     "dev": "nodemon server.js",
     "build": "npm run build:typescript && npm run build:copy",
     "build:typescript": "tsc --project tsconfig.standalone.json",
@@ -1863,7 +1866,8 @@
     "express": "^4.18.2",
     "ws": "^8.14.2",
     "chokidar": "^3.5.3",
-    "nodemon": "^3.0.1"
+    "nodemon": "^3.0.1",
+    "electron": "^27.0.0"
   },
   "extensionDependencies": [
     "vscode.markdown"

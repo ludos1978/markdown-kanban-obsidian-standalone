@@ -115,7 +115,7 @@ export class MarkdownKanbanParser {
         }
 
         // Parse task with runtime UUID generation
-        if (line.startsWith('- ')) {
+        if (line.startsWith('- [ ] ')) {
           if (collectingDescription) {
             this.finalizeCurrentTask(currentTask, currentColumn);
             collectingDescription = false;

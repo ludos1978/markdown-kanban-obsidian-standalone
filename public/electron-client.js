@@ -75,6 +75,12 @@ class ElectronKanbanClient {
     
     async saveFile() {
         try {
+            // Get the current board state from the UI
+            if (window.currentBoard) {
+                // First update the board in the main process
+                await window.electronAPI.updateBoard(window.currentBoard);
+            }
+            // Then save the file
             await window.electronAPI.saveFile();
         } catch (error) {
             this.showError(`Failed to save file: ${error.message}`);

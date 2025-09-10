@@ -1,15 +1,16 @@
-const { app, BrowserWindow, ipcMain, dialog, Menu, shell } = require('electron');
-const path = require('path');
-const fs = require('fs').promises;
-const chokidar = require('chokidar');
-const { MarkdownKanbanParser } = require('./src/standalone/markdownParserStandalone');
-const { BoardOperations } = require('./src/standalone/boardOperationsStandalone');
+import { app, BrowserWindow, ipcMain, dialog, Menu, shell } from 'electron';
+import * as path from 'path';
+import { promises as fs } from 'fs';
+import * as chokidar from 'chokidar';
+import { MarkdownKanbanParser } from './src/markdownParser';
+import { BoardOperations } from './src/standalone/boardOperationsStandalone';
 const ConfigManager = require('./config-manager');
 
 class ElectronKanbanApp {
     constructor() {
         this.mainWindow = null;
-        this.parser = new MarkdownKanbanParser();
+        // TypeScript parser uses static methods
+        this.parser = MarkdownKanbanParser;
         this.boardOperations = new BoardOperations();
         this.configManager = new ConfigManager();
         this.currentDocument = null;
@@ -274,7 +275,7 @@ class ElectronKanbanApp {
 
         try {
             this.isUpdatingFromApp = true;
-            const markdown = this.parser.boardToMarkdown(this.currentBoard);
+            const markdown = this.parser.generateMarkdown(this.currentBoard);
             await fs.writeFile(this.currentDocument.path, markdown, 'utf8');
             
             this.currentDocument.content = markdown;

@@ -1,0 +1,2629 @@
+// Unified Menu System - Simple and DRY
+
+// Declare window properties for TypeScript
+if (typeof window !== 'undefined') {
+    window._lastFlushedChanges = null;
+    window.handleColumnTagClick = null;
+    window.handleTaskTagClick = null;
+}
+
+// Global state
+let activeTagMenu = null;
+
+// Simple Menu Manager - handles all menu types
+class SimpleMenuManager {
+    constructor() {
+        this.activeSubmenu = null;
+        this.hideTimeout = null;
+    }
+
+    // Safe button click handler - works for all button types without eval
+    handleButtonClick(button, shouldCloseMenu = true) {
+        
+        // Check if this is a tag chip button - these have their own click handlers
+        // and should not be double-handled
+        if (button.classList.contains('donut-menu-tag-chip')) {
+            // Still close the menu, but don't re-execute the onclick
+            if (shouldCloseMenu) {
+                setTimeout(() => this.hideSubmenu(), 100);
+            }
+            return;
+        }
+        
+        // Get onclick attribute and parse it safely
+        const onclick = button.getAttribute('onclick');
+        if (onclick) {
+            try {
+                // Parse and execute without eval for security
+                const executed = this.executeSafeFunction(onclick, button);
+                if (executed) {
+                } else {
+                    console.warn('Could not execute:', onclick);
+                }
+            } catch (error) {
+                console.error('Failed to execute:', onclick, error);
+            }
+        }
+        
+        // Close submenu if requested
+        if (shouldCloseMenu) {
+            setTimeout(() => this.hideSubmenu(), 100);
+        }
+    }
+
+    // Safe function execution without eval
+    executeSafeFunction(functionString, element) {
+        if (functionString.includes('console.log')) {
+            functionString = functionString.replace(/console\.log\([^)]*\);?\s*/g, '');
+        }
+        
+        // Handle window.tagHandlers pattern - but check if already handled
+        const tagHandlerMatch = functionString.match(/window\.tagHandlers\['([^']+)'\]\(([^)]*)\)/);
+        if (tagHandlerMatch) {
+            const handlerKey = tagHandlerMatch[1];
+            const params = tagHandlerMatch[2];
+            
+            // Check if this is a tag handler that we've already executed
+            if (window.tagHandlers && window.tagHandlers[handlerKey]) {
+                // Skip if this was already handled by the direct tag system
+                const now = Date.now();
+                const lastExecuted = element._lastTagExecution || 0;
+                if (now - lastExecuted < 100) {
+                    return true;
+                }
+                element._lastTagExecution = now;
+                
+                // Create event object if needed
+                const event = params.includes('event') ? new Event('click') : undefined;
+                window.tagHandlers[handlerKey](event);
+                return true;
+            }
+        }
+        
+        // Handle common function patterns
+        const patterns = [
+            // Pattern: functionName('param1', 'param2', etc.)
+            /^(\w+)\((.*)\)$/,
+            // Pattern: object.method('param1', 'param2')
+            /^(\w+)\.(\w+)\((.*)\)$/
+        ];
+        
+        for (const pattern of patterns) {
+            const match = functionString.match(pattern);
+            if (match) {
+                if (match.length === 3) {
+                    // Simple function call
+                    const funcName = match[1];
+                    const params = this.parseParameters(match[2]);
+                    
+                    if (window[funcName] && typeof window[funcName] === 'function') {
+                        window[funcName].apply(window, params);
+                        return true;
+                    }
+                } else if (match.length === 4) {
+                    // Object method call
+                    const objName = match[1];
+                    const methodName = match[2]; 
+                    const params = this.parseParameters(match[3]);
+                    
+                    if (window[objName] && window[objName][methodName] && 
+                        typeof window[objName][methodName] === 'function') {
+                        window[objName][methodName].apply(window[objName], params);
+                        return true;
+                    }
+                }
+            }
+        }
+        
+        // Handle multiple statements separated by semicolons
+        if (functionString.includes(';')) {
+            const statements = functionString.split(';').filter(s => s.trim());
+            let allExecuted = true;
+            for (const statement of statements) {
+                if (statement.trim() && statement.trim() !== 'return false') {
+                    if (!this.executeSafeFunction(statement.trim(), element)) {
+                        allExecuted = false;
+                    }
+                }
+            }
+            return allExecuted;
+        }
+        
+        return false; // Could not execute
+    }
+
+    /**
+     * Parses function parameters from string safely
+     * Purpose: Extract arguments without eval
+     * Used by: executeSafeFunction() for parameter extraction
+     * @param {string} paramString - Comma-separated parameters
+     * @returns {Array} Parsed parameter values
+     */
+    parseParameters(paramString) {
+        if (!paramString || !paramString.trim()) return [];
+        
+        const params = [];
+        let current = '';
+        let inQuotes = false;
+        let quoteChar = '';
+        
+        for (let i = 0; i < paramString.length; i++) {
+            const char = paramString[i];
+            
+            if (!inQuotes && (char === '"' || char === "'")) {
+                inQuotes = true;
+                quoteChar = char;
+                current += char;
+            } else if (inQuotes && char === quoteChar) {
+                inQuotes = false;
+                current += char;
+            } else if (!inQuotes && char === ',') {
+                params.push(this.parseValue(current.trim()));
+                current = '';
+            } else {
+                current += char;
+            }
+        }
+        
+        if (current.trim()) {
+            params.push(this.parseValue(current.trim()));
+        }
+        
+        return params;
+    }
+    
+    // Helper method to parse individual parameter values
+    parseValue(value) {
+        const trimmed = value.trim();
+        
+        // String values
+        if ((trimmed.startsWith("'") && trimmed.endsWith("'")) ||
+            (trimmed.startsWith('"') && trimmed.endsWith('"'))) {
+            return trimmed.slice(1, -1);
+        }
+        
+        // Number values
+        if (!isNaN(trimmed) && trimmed !== '') {
+            return Number(trimmed);
+        }
+        
+        // Boolean values
+        if (trimmed === 'true') return true;
+        if (trimmed === 'false') return false;
+        if (trimmed === 'null') return null;
+        if (trimmed === 'undefined') return undefined;
+        
+        // Return as string for everything else
+        return trimmed;
+    }
+
+    // Show submenu - unified approach
+    showSubmenu(menuItem, id, type, columnId = null) {
+        this.hideSubmenu(); // Clear any existing
+
+        const submenu = document.createElement('div');
+        submenu.className = 'donut-menu-submenu dynamic-submenu';
+        
+        // Create content based on submenu type
+        submenu.innerHTML = this.createSubmenuContent(menuItem, id, type, columnId);
+        
+        // Style and position of tag submenus
+        submenu.style.cssText = `
+            position: fixed;
+            z-index: 2147483647;
+            pointer-events: all;
+            visibility: hidden;
+            display: flex;
+						flex-wrap: wrap;
+        `;
+        
+        // Append to body to escape any stacking contexts
+        document.body.appendChild(submenu);
+        
+        // Store reference to the menu item for positioning
+        submenu._menuItem = menuItem;
+        
+        this.setupSubmenuEvents(submenu);
+        this.activeSubmenu = submenu;
+        
+        return submenu;
+    }
+
+    // Create submenu content - simplified
+    createSubmenuContent(menuItem, id, type, columnId) {
+        const submenuType = menuItem.dataset.submenuType;
+        
+        switch (submenuType) {
+            case 'tags':
+                return this.createTagContent(menuItem.dataset.group, id, type, columnId);
+            case 'move':
+                return `
+                    <button class="donut-menu-item" onclick="moveTaskToTop('${id}', '${columnId}')">Top</button>
+                    <button class="donut-menu-item" onclick="moveTaskUp('${id}', '${columnId}')">Up</button>
+                    <button class="donut-menu-item" onclick="moveTaskDown('${id}', '${columnId}')">Down</button>
+                    <button class="donut-menu-item" onclick="moveTaskToBottom('${id}', '${columnId}')">Bottom</button>
+                `;
+            case 'move-to-list':
+                return this.createMoveToListContent(id, columnId);
+            case 'sort':
+                return `
+                    <button class="donut-menu-item" onclick="sortColumn('${columnId}', 'unsorted')">Unsorted</button>
+                    <button class="donut-menu-item" onclick="sortColumn('${columnId}', 'title')">Sort by title</button>
+                `;
+            default:
+                return '';
+        }
+    }
+
+    // Create tag content - simplified
+    createTagContent(group, id, type, columnId) {
+        if (window.generateGroupTagItems) {
+            const tagConfig = window.tagColors || {};
+            let tags = [];
+            
+            if (group === 'custom') {
+                tags = window.getUserAddedTags ? window.getUserAddedTags() : [];
+            } else {
+                const groupValue = tagConfig[group];
+                if (groupValue && typeof groupValue === 'object') {
+                    if (groupValue.light || groupValue.dark) {
+                        tags = [group];
+                    } else {
+                        tags = Object.keys(groupValue).filter(key => {
+                            const val = groupValue[key];
+                            return val && typeof val === 'object' && (val.light || val.dark);
+                        });
+                    }
+                }
+            }
+            
+            return window.generateGroupTagItems(tags, id, type, columnId, group !== 'custom');
+        }
+        return '<div>No tags available</div>';
+    }
+
+    // Create move to list content
+    createMoveToListContent(taskId, columnId) {
+        const currentBoard = window.currentBoard;
+        if (!currentBoard?.columns) return '';
+        
+        return currentBoard.columns
+            .filter(col => col.id !== columnId)
+            .map(col => `<button class="donut-menu-item" onclick="moveTaskToColumn('${taskId}', '${columnId}', '${col.id}')">${window.escapeHtml ? window.escapeHtml(col.title || 'Untitled') : col.title || 'Untitled'}</button>`)
+            .join('');
+    }
+
+    // Setup submenu events - unified approach
+    setupSubmenuEvents(submenu) {
+        // Add click handlers to all buttons
+        submenu.querySelectorAll('button').forEach(button => {
+            button.addEventListener('click', (e) => {
+                e.stopPropagation();
+                
+                // Check if this is a move operation button
+                const onclick = button.getAttribute('onclick');
+                const isMoveOperation = onclick && onclick.includes('moveTask');
+                
+                // Tag chips don't close menu, move operations force close
+                const shouldClose = !button.classList.contains('donut-menu-tag-chip');
+                
+                // For move operations, ensure menu closes immediately
+                if (isMoveOperation) {
+                    this.handleButtonClick(button, true);
+                    // Force immediate menu closure for move operations
+                    setTimeout(() => {
+                        closeAllMenus();
+                        this.hideSubmenu();
+                    }, 10);
+                } else {
+                    this.handleButtonClick(button, shouldClose);
+                }
+            });
+        });
+
+        // Hover management - track when we're in a submenu
+        submenu.addEventListener('mouseenter', () => {
+            this.clearTimeout();
+            window._inSubmenu = true;
+            // Also set dropdown state to prevent closing during transition
+            window._inDropdown = true;
+        });
+        submenu.addEventListener('mouseleave', () => {
+            window._inSubmenu = false;
+            // Clear dropdown state when leaving submenu
+            window._inDropdown = false;
+            this.startHideTimer();
+        });
+    }
+
+    // Smart positioning that handles viewport boundaries
+    positionSubmenu(menuItem, submenu) {
+        const rect = menuItem.getBoundingClientRect();
+        const viewportWidth = window.innerWidth;
+        const viewportHeight = window.innerHeight;
+        
+        // Store original display state
+        const originalDisplay = submenu.style.display;
+        const originalVisibility = submenu.style.visibility;
+        
+        // Get submenu dimensions by temporarily showing it
+        submenu.style.visibility = 'hidden';
+        submenu.style.display = 'flex';
+        const submenuRect = submenu.getBoundingClientRect();
+        const submenuWidth = submenuRect.width || 250;
+        const submenuHeight = submenuRect.height || 300;
+        
+        // Calculate horizontal position
+        let left = rect.right - 1; // 1px overlap for easy mouse movement
+        
+        // If submenu goes off right edge, position to the left of menu item
+        if (left + submenuWidth > viewportWidth - 10) {
+            left = rect.left - submenuWidth + 1; // 1px overlap on left side
+        }
+        
+        // Final horizontal boundary check
+        if (left < 10) {
+            left = 10;
+        }
+        if (left + submenuWidth > viewportWidth - 10) {
+            left = viewportWidth - submenuWidth - 10;
+        }
+        
+        // Calculate vertical position
+        let top = rect.top; // Align with menu item top
+        
+        // If submenu goes off bottom edge, move it up
+        if (top + submenuHeight > viewportHeight - 10) {
+            top = viewportHeight - submenuHeight - 10;
+        }
+        
+        // If still off top edge (very tall submenu), align with viewport top
+        if (top < 10) {
+            top = 10;
+        }
+        
+        // Apply final positioning
+        submenu.style.left = left + 'px';
+        submenu.style.top = top + 'px';
+        
+        // Restore visibility (but keep display as flex)
+        submenu.style.visibility = 'visible';
+        // Note: We keep display as 'flex' since that's what the submenu should be when shown
+    }
+
+    // Timeout management
+    startHideTimer() {
+        this.clearTimeout();
+        this.hideTimeout = setTimeout(() => {
+            this.hideSubmenu();
+            
+            // Also close parent menu if we're not hovering over it
+            setTimeout(() => {
+                if (!window._inDropdown && !window._inSubmenu) {
+                    document.querySelectorAll('.donut-menu.active').forEach(menu => {
+                        menu.classList.remove('active');
+                        
+                        // Clean up any moved dropdowns - check both in menu and moved to body
+                        let dropdown = menu.querySelector('.donut-menu-dropdown, .file-bar-menu-dropdown');
+                        if (!dropdown) {
+                            // Look for moved dropdowns in body that belong to this menu
+                            const movedDropdowns = document.body.querySelectorAll('.donut-menu-dropdown.moved-to-body, .file-bar-menu-dropdown.moved-to-body');
+                            dropdown = Array.from(movedDropdowns).find(d => d._originalParent === menu);
+                        }
+                        
+                        if (dropdown) {
+                            cleanupDropdown(dropdown);
+                        }
+                    });
+                }
+            }, 100);
+        }, 300);
+    }
+
+    clearTimeout() {
+        if (this.hideTimeout) {
+            clearTimeout(this.hideTimeout);
+            this.hideTimeout = null;
+        }
+    }
+
+    // Hide submenu
+    hideSubmenu() {
+        this.clearTimeout();
+        if (this.activeSubmenu) {
+            this.activeSubmenu.remove();
+            this.activeSubmenu = null;
+        }
+        document.querySelectorAll('.dynamic-submenu').forEach(s => s.remove());
+    }
+}
+
+// Global menu manager instance
+window.menuManager = new SimpleMenuManager();
+
+/**
+ * Cleans up dropdowns that were moved to document.body
+ * Purpose: Restore dropdowns to original position when closing
+ * Used by: closeAllMenus(), menu close operations
+ * @param {HTMLElement} dropdown - Dropdown element to clean up
+ * Side effects: Restores DOM position, clears positioning styles
+ */
+function cleanupDropdown(dropdown) {
+    if (dropdown._originalParent && dropdown.parentElement === document.body) {
+        // Restore to original position
+        if (dropdown._originalNextSibling) {
+            dropdown._originalParent.insertBefore(dropdown, dropdown._originalNextSibling);
+        } else {
+            dropdown._originalParent.appendChild(dropdown);
+        }
+        
+        // Clean up tracking properties and CSS classes
+        delete dropdown._originalParent;
+        delete dropdown._originalNextSibling;
+        dropdown.classList.remove('moved-to-body');
+        
+        // Reset styles
+        dropdown.style.position = '';
+        dropdown.style.left = '';
+        dropdown.style.top = '';
+        dropdown.style.zIndex = '';
+    }
+}
+
+/**
+ * Closes all open menus and cleans up moved dropdowns
+ * Purpose: Complete menu cleanup including repositioned elements
+ * Used by: Click outside, task moves, saves
+ * Side effects: Removes active classes, restores dropdown positions
+ */
+function closeAllMenus() {
+    // Close donut menus and only clean up dropdowns that were actually moved to body
+    document.querySelectorAll('.donut-menu, .file-bar-menu').forEach(m => {
+        m.classList.remove('active');
+    });
+    
+    // Only clean up dropdowns that were actually moved to body
+    document.querySelectorAll('.donut-menu-dropdown.moved-to-body, .file-bar-menu-dropdown.moved-to-body').forEach(dropdown => {
+        cleanupDropdown(dropdown);
+    });
+}
+
+/**
+ * Toggles burger/donut menu open/closed state
+ * Purpose: Main menu activation for columns and tasks
+ * Used by: Burger button clicks on columns and tasks
+ * @param {Event} event - Click event
+ * @param {HTMLElement} button - Menu button element
+ */
+function toggleDonutMenu(event, button) {
+    event.stopPropagation();
+    const menu = button.parentElement;
+    const wasActive = menu.classList.contains('active');
+    
+    // Close all menus and clean up their dropdowns (only needed here for moved dropdowns)
+    closeAllMenus();
+    
+    if (!wasActive) {
+        menu.classList.add('active');
+        activeTagMenu = menu;
+        
+        const dropdown = menu.querySelector('.donut-menu-dropdown');
+        if (dropdown) {
+            positionDropdown(button, dropdown);
+            setupMenuHoverHandlers(menu, dropdown);
+            
+            // Update tag category counts (including "Remove all tags" button) when menu opens
+            const firstMenuItem = dropdown.querySelector('[data-id][data-type]');
+            if (firstMenuItem) {
+                const id = firstMenuItem.getAttribute('data-id');
+                const type = firstMenuItem.getAttribute('data-type');
+                const columnId = firstMenuItem.getAttribute('data-column-id');
+                updateTagCategoryCounts(id, type, columnId || null);
+            }
+        }
+    }
+}
+
+/**
+ * Sets up hover interactions for menu and submenus
+ * Purpose: Enable smooth menu navigation with hover delays
+ * Used by: toggleDonutMenu() after menu opens
+ * @param {HTMLElement} menu - Menu container
+ * @param {HTMLElement} dropdown - Dropdown container
+ */
+function setupMenuHoverHandlers(menu, dropdown) {
+    // Add hover handlers to the menu button itself to maintain hover state
+    const menuButton = menu.querySelector('.donut-menu-btn');
+    if (menuButton) {
+        menuButton.addEventListener('mouseenter', () => {
+            window.menuManager.clearTimeout();
+            window._inDropdown = true;
+        });
+        menuButton.addEventListener('mouseleave', () => {
+            window._inDropdown = false;
+            window.menuManager.startHideTimer();
+        });
+    }
+    
+    // Add hover handlers to the dropdown itself (including padding border area)
+    dropdown.addEventListener('mouseenter', () => {
+        window.menuManager.clearTimeout();
+        window._inDropdown = true;
+    });
+    dropdown.addEventListener('mouseleave', () => {
+        window._inDropdown = false;
+        window.menuManager.startHideTimer();
+    });
+    
+    dropdown.querySelectorAll('.donut-menu-item.has-submenu').forEach(menuItem => {
+        menuItem.addEventListener('mouseenter', () => {
+            window.menuManager.clearTimeout();
+            
+            const submenu = window.menuManager.showSubmenu(
+                menuItem, 
+                menuItem.dataset.id, 
+                menuItem.dataset.type, 
+                menuItem.dataset.columnId
+            );
+            
+            if (submenu) {
+                window.menuManager.positionSubmenu(menuItem, submenu);
+            }
+        });
+        
+        menuItem.addEventListener('mouseleave', () => {
+            window.menuManager.startHideTimer();
+        });
+    });
+}
+
+// Simple dropdown positioning - move to body to escape stacking contexts
+function positionDropdown(triggerButton, dropdown) {
+    const rect = triggerButton.getBoundingClientRect();
+    const viewportWidth = window.innerWidth;
+    const viewportHeight = window.innerHeight;
+    
+    // Move dropdown to body first to get accurate measurements
+    if (dropdown.parentElement !== document.body) {
+        // Store original parent for cleanup later
+        dropdown._originalParent = dropdown.parentElement;
+        dropdown._originalNextSibling = dropdown.nextSibling;
+        document.body.appendChild(dropdown);
+        dropdown.classList.add('moved-to-body');
+    }
+    
+    // Ensure fixed positioning and correct z-index
+    dropdown.style.position = 'fixed';
+    dropdown.style.zIndex = '2147483640';
+    
+    // Get actual dropdown dimensions by temporarily showing it
+    const originalDisplay = dropdown.style.display;
+    const originalVisibility = dropdown.style.visibility;
+    dropdown.style.visibility = 'hidden';
+    dropdown.style.display = 'block';
+    
+    const dropdownRect = dropdown.getBoundingClientRect();
+    const dropdownWidth = dropdownRect.width || 180;
+    const dropdownHeight = dropdownRect.height || 300;
+    
+    // Calculate horizontal position (prefer right side of trigger)
+    let left = rect.right - dropdownWidth;
+    
+    // Check boundaries and adjust
+    if (left < 10) left = 10;
+    if (left + dropdownWidth > viewportWidth - 10) {
+        left = viewportWidth - dropdownWidth - 10;
+    }
+    
+    // Calculate vertical position (prefer below trigger)
+    let top = rect.bottom + 5;
+    
+    // If dropdown goes off bottom, position above trigger
+    if (top + dropdownHeight > viewportHeight - 10) {
+        top = rect.top - dropdownHeight - 5;
+    }
+    
+    // Final boundary check
+    if (top < 10) top = 10;
+    if (top + dropdownHeight > viewportHeight - 10) {
+        top = viewportHeight - dropdownHeight - 10;
+    }
+    
+    // Apply positioning
+    dropdown.style.left = left + 'px';
+    dropdown.style.top = top + 'px';
+    
+    // Restore original visibility
+    dropdown.style.visibility = originalVisibility;
+    dropdown.style.display = originalDisplay;
+}
+
+// File bar menu toggle (similar pattern)
+function toggleFileBarMenu(event, button) {
+    event.stopPropagation();
+    const menu = button.parentElement;
+    const wasActive = menu.classList.contains('active');
+    
+    document.querySelectorAll('.file-bar-menu, .donut-menu').forEach(m => {
+        m.classList.remove('active');
+    });
+    
+    if (!wasActive) {
+        menu.classList.add('active');
+        const dropdown = menu.querySelector('.file-bar-menu-dropdown');
+        if (dropdown) {
+            positionFileBarDropdown(button, dropdown);
+        }
+    }
+}
+
+function positionFileBarDropdown(triggerButton, dropdown) {
+    const rect = triggerButton.getBoundingClientRect();
+    const viewportWidth = window.innerWidth;
+    const viewportHeight = window.innerHeight;
+    
+    // Get actual dropdown dimensions by temporarily showing it
+    const originalDisplay = dropdown.style.display;
+    const originalVisibility = dropdown.style.visibility;
+    dropdown.style.visibility = 'hidden';
+    dropdown.style.display = 'block';
+    
+    const dropdownRect = dropdown.getBoundingClientRect();
+    const dropdownWidth = dropdownRect.width || 200;
+    const dropdownHeight = dropdownRect.height || 150;
+    
+    // Calculate horizontal position (prefer aligned with right edge of trigger)
+    let left = rect.right - dropdownWidth;
+    
+    // Check horizontal boundaries
+    if (left < 10) left = 10;
+    if (left + dropdownWidth > viewportWidth - 10) {
+        left = viewportWidth - dropdownWidth - 10;
+    }
+    
+    // Calculate vertical position (prefer below trigger)
+    let top = rect.bottom + 4;
+    
+    // If dropdown goes off bottom, position above trigger
+    if (top + dropdownHeight > viewportHeight - 10) {
+        top = rect.top - dropdownHeight - 4;
+    }
+    
+    // Final vertical boundary check
+    if (top < 10) top = 10;
+    if (top + dropdownHeight > viewportHeight - 10) {
+        top = viewportHeight - dropdownHeight - 10;
+    }
+    
+    // Apply positioning
+    dropdown.style.left = left + 'px';
+    dropdown.style.top = top + 'px';
+    
+    // Restore original visibility
+    dropdown.style.visibility = originalVisibility;
+    dropdown.style.display = originalDisplay;
+}
+
+// Column operations - keep existing functions
+function insertColumnBefore(columnId) {
+    // Close all menus properly
+    closeAllMenus();
+    
+    // Cache-first: Create new column and insert before reference column
+    const newColumn = {
+        id: `temp-column-before-${Date.now()}`,
+        title: '',
+        tasks: []
+    };
+    
+    const referenceIndex = window.cachedBoard?.columns.findIndex(col => col.id === columnId) || 0;
+    updateCacheForNewColumn(newColumn, referenceIndex, columnId);
+    
+    // No VS Code message - cache-first system requires explicit save via Cmd+S
+}
+
+function insertColumnAfter(columnId) {
+    // Close all menus properly
+    closeAllMenus();
+    
+    // Cache-first: Create new column and insert after reference column
+    const newColumn = {
+        id: `temp-column-after-${Date.now()}`,
+        title: '',
+        tasks: []
+    };
+    
+    const referenceIndex = window.cachedBoard?.columns.findIndex(col => col.id === columnId) || 0;
+    updateCacheForNewColumn(newColumn, referenceIndex + 1, columnId);
+    
+    // No VS Code message - cache-first system requires explicit save via Cmd+S
+}
+
+function moveColumnLeft(columnId) {
+    if (!currentBoard?.columns) return;
+    
+    // Flush pending tag changes before moving
+    if ((window.pendingTaskChanges && window.pendingTaskChanges.size > 0) ||
+        (window.pendingColumnChanges && window.pendingColumnChanges.size > 0)) {
+        flushPendingTagChanges();
+    }
+    
+    const index = currentBoard.columns.findIndex(c => c.id === columnId);
+    if (index > 0) {
+        const column = currentBoard.columns[index];
+        const currentRow = getColumnRow(column.title);
+        vscode.postMessage({
+            type: 'moveColumnWithRowUpdate',
+            columnId,
+            newPosition: index - 1,
+            newRow: currentRow
+        });
+        
+        // Close all menus
+        document.querySelectorAll('.donut-menu').forEach(menu => menu.classList.remove('active'));
+        
+        // Update button state to show unsaved changes
+        updateRefreshButtonState('unsaved', 1);
+    }
+}
+
+function moveColumnRight(columnId) {
+    if (!currentBoard?.columns) return;
+    
+    // Flush pending tag changes before moving
+    if ((window.pendingTaskChanges && window.pendingTaskChanges.size > 0) ||
+        (window.pendingColumnChanges && window.pendingColumnChanges.size > 0)) {
+        flushPendingTagChanges();
+    }
+    
+    const index = currentBoard.columns.findIndex(c => c.id === columnId);
+    if (index < currentBoard.columns.length - 1) {
+        const column = currentBoard.columns[index];
+        const currentRow = getColumnRow(column.title);
+        vscode.postMessage({
+            type: 'moveColumnWithRowUpdate',
+            columnId,
+            newPosition: index + 1,
+            newRow: currentRow
+        });
+        
+        // Close all menus
+        document.querySelectorAll('.donut-menu').forEach(menu => menu.classList.remove('active'));
+        
+        // Update button state to show unsaved changes
+        updateRefreshButtonState('unsaved', 1);
+    }
+}
+
+function deleteColumn(columnId) {
+    // Close all menus properly
+    closeAllMenus();
+    
+    // NEW CACHE SYSTEM: Remove column from cached board first
+    if (window.cachedBoard) {
+        const columnIndex = window.cachedBoard.columns.findIndex(col => col.id === columnId);
+        if (columnIndex >= 0) {
+            const deletedColumn = window.cachedBoard.columns.splice(columnIndex, 1)[0];
+            
+            // Also update currentBoard for compatibility
+            if (window.currentBoard !== window.cachedBoard) {
+                const currentColumnIndex = window.currentBoard.columns.findIndex(col => col.id === columnId);
+                if (currentColumnIndex >= 0) {
+                    window.currentBoard.columns.splice(currentColumnIndex, 1);
+                }
+            }
+            
+            // Remove column from DOM immediately
+            const columnElement = document.querySelector(`[data-column-id="${columnId}"]`);
+            if (columnElement) {
+                columnElement.remove();
+            }
+            
+            // Mark board as having unsaved changes
+            markUnsavedChanges();
+            
+            // Send message to VS Code for undo tracking
+            vscode.postMessage({ type: 'deleteColumn', columnId });
+            
+        } else {
+            console.warn(`❌ Column ${columnId} not found for deletion`);
+        }
+    } else {
+        console.warn('❌ No cached board available for column deletion');
+    }
+}
+
+function sortColumn(columnId, sortType) {
+    vscode.postMessage({ type: 'sortColumn', columnId, sortType });
+}
+
+// Copy operations
+function copyColumnAsMarkdown(columnId) {
+    if (!currentBoard?.columns) return;
+    const column = currentBoard.columns.find(c => c.id === columnId);
+    if (!column) return;
+    
+    let markdown = `# ${column.title}\n`;
+    column.tasks.forEach(task => {
+        markdown += task.title.startsWith('#') ? 
+            `\n---\n\n${task.title || ''}\n` : 
+            `\n---\n\n## ${task.title || ''}\n`;
+        if (task.description?.trim()) {
+            markdown += `\n${task.description}\n`;
+        }
+    });
+    
+    copyToClipboard(markdown);
+    document.querySelectorAll('.donut-menu').forEach(menu => menu.classList.remove('active'));
+}
+
+function copyTaskAsMarkdown(taskId, columnId) {
+    if (!currentBoard?.columns) return;
+    const column = currentBoard.columns.find(c => c.id === columnId);
+    const task = column?.tasks.find(t => t.id === taskId);
+    if (!task) return;
+    
+    let markdown = task.title.startsWith('#') ? 
+        `${task.title || ''}\n` : 
+        `## ${task.title || ''}\n`;
+    if (task.description?.trim()) {
+        markdown += `\n${task.description}\n`;
+    }
+    
+    copyToClipboard(markdown);
+    document.querySelectorAll('.donut-menu').forEach(menu => menu.classList.remove('active'));
+}
+
+function copyToClipboard(text) {
+    if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(text).then(() => {
+            vscode.postMessage({ type: 'showMessage', text: 'Copied to clipboard!' });
+        }).catch(err => console.error('Failed to copy:', err));
+    }
+}
+
+// Task operations
+function duplicateTask(taskId, columnId) {
+    // Close all menus properly
+    closeAllMenus();
+    
+    // Cache-first: Only update cached board, no automatic save
+    if (window.cachedBoard) {
+        const targetColumn = window.cachedBoard.columns.find(col => col.id === columnId);
+        if (targetColumn) {
+            const originalTask = targetColumn.tasks.find(task => task.id === taskId);
+            if (originalTask) {
+                const duplicatedTask = {
+                    id: `temp-duplicate-${Date.now()}`,
+                    title: originalTask.title,
+                    description: originalTask.description
+                };
+                
+                // Insert after the original task
+                const originalIndex = targetColumn.tasks.findIndex(task => task.id === taskId);
+                updateCacheForNewTask(columnId, duplicatedTask, originalIndex + 1);
+            }
+        }
+    }
+    
+    // No VS Code message - cache-first system requires explicit save via Cmd+S
+}
+
+function insertTaskBefore(taskId, columnId) {
+    // Close all menus properly
+    closeAllMenus();
+    
+    // Cache-first: Only update cached board, no automatic save
+    if (window.cachedBoard) {
+        const targetColumn = window.cachedBoard.columns.find(col => col.id === columnId);
+        if (targetColumn) {
+            const targetIndex = targetColumn.tasks.findIndex(task => task.id === taskId);
+            if (targetIndex >= 0) {
+                const newTask = {
+                    id: `temp-insert-before-${Date.now()}`,
+                    title: '',
+                    description: ''
+                };
+                
+                updateCacheForNewTask(columnId, newTask, targetIndex);
+            }
+        }
+    }
+    
+    // No VS Code message - cache-first system requires explicit save via Cmd+S
+}
+
+function insertTaskAfter(taskId, columnId) {
+    // Close all menus properly
+    closeAllMenus();
+    
+    // Cache-first: Only update cached board, no automatic save
+    if (window.cachedBoard) {
+        const targetColumn = window.cachedBoard.columns.find(col => col.id === columnId);
+        if (targetColumn) {
+            const targetIndex = targetColumn.tasks.findIndex(task => task.id === taskId);
+            if (targetIndex >= 0) {
+                const newTask = {
+                    id: `temp-insert-after-${Date.now()}`,
+                    title: '',
+                    description: ''
+                };
+                
+                updateCacheForNewTask(columnId, newTask, targetIndex + 1);
+            }
+        }
+    }
+    
+    // No VS Code message - cache-first system requires explicit save via Cmd+S
+}
+
+function moveTaskToTop(taskId, columnId) {
+    
+    // NEW CACHE SYSTEM: Update cached board directly
+    if (window.cachedBoard) {
+        const column = window.cachedBoard.columns.find(col => col.id === columnId);
+        if (column) {
+            const taskIndex = column.tasks.findIndex(t => t.id === taskId);
+            if (taskIndex > 0) {
+                const task = column.tasks.splice(taskIndex, 1)[0];
+                column.tasks.unshift(task);
+                
+                // Re-render UI to reflect changes
+                if (typeof renderBoard === 'function') {
+                    renderBoard();
+                }
+                
+                markUnsavedChanges();
+            }
+        }
+    }
+    
+    // Cache-first: No automatic save, UI updated via cache update above
+    // vscode.postMessage({ type: 'moveTaskToTop', taskId, columnId });
+    
+    // Close all menus
+    closeAllMenus();
+    
+}
+
+function moveTaskUp(taskId, columnId) {
+    
+    // NEW CACHE SYSTEM: Update cached board directly
+    if (window.cachedBoard) {
+        const column = window.cachedBoard.columns.find(col => col.id === columnId);
+        if (column) {
+            const taskIndex = column.tasks.findIndex(t => t.id === taskId);
+            if (taskIndex > 0) {
+                const task = column.tasks[taskIndex];
+                column.tasks[taskIndex] = column.tasks[taskIndex - 1];
+                column.tasks[taskIndex - 1] = task;
+                
+                // Re-render UI to reflect changes
+                if (typeof renderBoard === 'function') {
+                    renderBoard();
+                }
+                
+                markUnsavedChanges();
+            }
+        }
+    }
+    
+    // Cache-first: No automatic save, UI updated via cache update above
+    // vscode.postMessage({ type: 'moveTaskUp', taskId, columnId });
+    
+    // Close all menus
+    closeAllMenus();
+    
+}
+
+function moveTaskDown(taskId, columnId) {
+    
+    // NEW CACHE SYSTEM: Update cached board directly
+    if (window.cachedBoard) {
+        const column = window.cachedBoard.columns.find(col => col.id === columnId);
+        if (column) {
+            const taskIndex = column.tasks.findIndex(t => t.id === taskId);
+            if (taskIndex >= 0 && taskIndex < column.tasks.length - 1) {
+                const task = column.tasks[taskIndex];
+                column.tasks[taskIndex] = column.tasks[taskIndex + 1];
+                column.tasks[taskIndex + 1] = task;
+                
+                // Re-render UI to reflect changes
+                if (typeof renderBoard === 'function') {
+                    renderBoard();
+                }
+                
+                markUnsavedChanges();
+            }
+        }
+    }
+    
+    // Cache-first: No automatic save, UI updated via cache update above
+    // vscode.postMessage({ type: 'moveTaskDown', taskId, columnId });
+    
+    // Close all menus
+    closeAllMenus();
+    
+}
+
+function moveTaskToBottom(taskId, columnId) {
+    
+    // NEW CACHE SYSTEM: Update cached board directly
+    if (window.cachedBoard) {
+        const column = window.cachedBoard.columns.find(col => col.id === columnId);
+        if (column) {
+            const taskIndex = column.tasks.findIndex(t => t.id === taskId);
+            if (taskIndex >= 0 && taskIndex < column.tasks.length - 1) {
+                const task = column.tasks.splice(taskIndex, 1)[0];
+                column.tasks.push(task);
+                
+                // Re-render UI to reflect changes
+                if (typeof renderBoard === 'function') {
+                    renderBoard();
+                }
+                
+                markUnsavedChanges();
+            }
+        }
+    }
+    
+    // Cache-first: No automatic save, UI updated via cache update above
+    // vscode.postMessage({ type: 'moveTaskToBottom', taskId, columnId });
+    
+    // Close all menus
+    closeAllMenus();
+    
+}
+
+/**
+ * Moves a task to a different column
+ * Purpose: Drag and drop or menu-based task relocation
+ * Used by: Move submenu selections
+ * @param {string} taskId - Task to move
+ * @param {string} fromColumnId - Source column
+ * @param {string} toColumnId - Destination column
+ * Side effects: Flushes pending changes, unfolds target
+ */
+function moveTaskToColumn(taskId, fromColumnId, toColumnId) {
+    
+    // Unfold the destination column if it's collapsed BEFORE any DOM changes
+    unfoldColumnIfCollapsed(toColumnId);
+    
+    // NEW CACHE SYSTEM: Update cached board directly
+    if (window.cachedBoard) {
+        const fromColumn = window.cachedBoard.columns.find(col => col.id === fromColumnId);
+        const toColumn = window.cachedBoard.columns.find(col => col.id === toColumnId);
+        
+        if (fromColumn && toColumn) {
+            const taskIndex = fromColumn.tasks.findIndex(t => t.id === taskId);
+            if (taskIndex >= 0) {
+                const task = fromColumn.tasks.splice(taskIndex, 1)[0];
+                toColumn.tasks.push(task);
+                
+                // Re-render UI to reflect changes
+                if (typeof renderBoard === 'function') {
+                    renderBoard();
+                }
+                
+                markUnsavedChanges();
+            }
+        }
+    }
+    
+    // Cache-first: No automatic save, UI updated via cache update above
+    // vscode.postMessage({ type: 'moveTaskToColumn', taskId, fromColumnId, toColumnId });
+    
+    // Close all menus
+    closeAllMenus();
+    
+}
+
+function deleteTask(taskId, columnId) {
+    // Close all menus properly
+    closeAllMenus();
+    
+    // NEW CACHE SYSTEM: Remove task from cached board instead of sending to VS Code immediately
+    if (window.cachedBoard) {
+        const column = window.cachedBoard.columns.find(col => col.id === columnId);
+        if (column) {
+            const taskIndex = column.tasks.findIndex(t => t.id === taskId);
+            if (taskIndex >= 0) {
+                const deletedTask = column.tasks.splice(taskIndex, 1)[0];
+                
+                // Also update currentBoard for compatibility
+                if (window.currentBoard !== window.cachedBoard) {
+                    const currentColumn = window.currentBoard.columns.find(col => col.id === columnId);
+                    if (currentColumn) {
+                        const currentTaskIndex = currentColumn.tasks.findIndex(t => t.id === taskId);
+                        if (currentTaskIndex >= 0) {
+                            currentColumn.tasks.splice(currentTaskIndex, 1);
+                        }
+                    }
+                }
+                
+                // Remove task from DOM immediately
+                const taskElement = document.querySelector(`[data-task-id="${taskId}"]`);
+                if (taskElement) {
+                    taskElement.remove();
+                }
+                
+                // Mark board as having unsaved changes
+                markUnsavedChanges();
+                
+                // Send message to VS Code for undo tracking
+                vscode.postMessage({ type: 'deleteTask', taskId, columnId });
+                
+            } else {
+                console.warn(`❌ Task ${taskId} not found in column ${columnId} for deletion`);
+            }
+        } else {
+            console.warn(`❌ Column ${columnId} not found for task deletion`);
+        }
+    } else {
+        console.warn('❌ No cached board available for task deletion');
+    }
+}
+
+// Helper function to update cache when creating tasks
+function updateCacheForNewTask(columnId, newTask, insertIndex = -1) {
+    if (window.cachedBoard) {
+        const targetColumn = window.cachedBoard.columns.find(col => col.id === columnId);
+        if (targetColumn) {
+            if (insertIndex >= 0 && insertIndex <= targetColumn.tasks.length) {
+                targetColumn.tasks.splice(insertIndex, 0, newTask);
+            } else {
+                targetColumn.tasks.push(newTask);
+            }
+            
+            
+            // Mark as unsaved since we added a task
+            markUnsavedChanges();
+            
+            // Update the UI to reflect the cached changes
+            if (typeof renderBoard === 'function') {
+                renderBoard();
+            }
+            
+        }
+    }
+}
+
+// Helper function to update cache when creating columns
+function updateCacheForNewColumn(newColumn, insertIndex = -1, referenceColumnId = null) {
+    if (window.cachedBoard) {
+        if (referenceColumnId) {
+            // Insert relative to reference column
+            const referenceIndex = window.cachedBoard.columns.findIndex(col => col.id === referenceColumnId);
+            if (referenceIndex >= 0) {
+                const actualIndex = insertIndex >= 0 ? insertIndex : referenceIndex + 1;
+                window.cachedBoard.columns.splice(actualIndex, 0, newColumn);
+            } else {
+                // Fallback: add to end
+                window.cachedBoard.columns.push(newColumn);
+            }
+        } else {
+            // Simple insertion
+            if (insertIndex >= 0 && insertIndex <= window.cachedBoard.columns.length) {
+                window.cachedBoard.columns.splice(insertIndex, 0, newColumn);
+            } else {
+                window.cachedBoard.columns.push(newColumn);
+            }
+        }
+        
+        
+        // Update the UI to reflect the cached changes
+        if (typeof renderBoard === 'function') {
+            renderBoard();
+        }
+        
+        // Mark as unsaved
+        if (typeof markUnsavedChanges === 'function') {
+            markUnsavedChanges();
+        }
+    }
+}
+
+function addTask(columnId) {
+    // Close all menus properly
+    closeAllMenus();
+    
+    // Cache-first: Only update cached board, no automatic save
+    const newTask = {
+        id: `temp-menu-${Date.now()}`,
+        title: '',
+        description: ''
+    };
+    
+    updateCacheForNewTask(columnId, newTask);
+    
+    // No VS Code message - cache-first system requires explicit save via Cmd+S
+}
+
+// Helper function to unfold a column if it's collapsed
+function unfoldColumnIfCollapsed(columnId) {
+    const column = document.querySelector(`[data-column-id="${columnId}"]`);
+    if (column?.classList.contains('collapsed')) {
+        toggleColumnCollapse(columnId);
+        return true; // Column was unfolded
+    }
+    return false; // Column was already unfolded
+}
+
+function addTaskAndUnfold(columnId) {
+    unfoldColumnIfCollapsed(columnId);
+    addTask(columnId);
+}
+
+function addColumn(rowNumber) {
+    // Cache-first: Create new column and add to end
+    const title = (rowNumber && rowNumber > 1) ? `#row${rowNumber}` : '';
+    const newColumn = {
+        id: `temp-column-${Date.now()}`,
+        title: title,
+        tasks: []
+    };
+    
+    updateCacheForNewColumn(newColumn);
+    
+    // No VS Code message - cache-first system requires explicit save via Cmd+S
+}
+
+// Tag operations - IMPORTANT: Always use unique IDs, never titles!
+// This system correctly uses column.id and task.id for identification
+// to avoid conflicts when multiple items have the same title
+/**
+ * Toggles a tag on/off for a column
+ * Purpose: Add or remove tags from column titles
+ * Used by: Tag menu clicks for columns
+ * @param {string} columnId - Column to modify
+ * @param {string} tagName - Tag to toggle
+ * @param {Event} event - Click event
+ * Side effects: Updates pending changes, triggers visual updates
+ */
+function toggleColumnTag(columnId, tagName, event) {
+    
+    // Enhanced duplicate prevention with stronger key and longer timeout
+    const key = `column-${columnId}-${tagName}`;
+    const now = Date.now();
+    if (!window._lastTagExecution) {
+        window._lastTagExecution = {};
+    }
+    
+    if (window._lastTagExecution[key] && now - window._lastTagExecution[key] < 500) {
+        return;
+    }
+    window._lastTagExecution[key] = now;
+    
+    if (event) {
+        event.stopPropagation();
+        event.preventDefault();
+    }
+    
+    if (!window.currentBoard?.columns) {
+        console.warn('No currentBoard or columns available');
+        return;
+    }
+    
+    // Enhanced debugging for column finding
+    
+    const column = window.currentBoard.columns.find(c => c.id === columnId);
+    if (!column) {
+        console.warn(`❌ Column not found: ${columnId}`);
+        console.warn(`Available column IDs: ${window.currentBoard.columns.map(c => c.id).join(', ')}`);
+        return;
+    }
+    
+    
+    // Also check DOM element
+    const domElement = document.querySelector(`[data-column-id="${columnId}"]`);
+    if (!domElement) {
+        console.warn(`❌ DOM element not found for column ID: ${columnId}`);
+        // Try to find any elements with data-column-id
+        const allColumnElements = document.querySelectorAll('[data-column-id]');
+        console.warn(`Available DOM column elements:`, Array.from(allColumnElements).map(el => el.getAttribute('data-column-id')));
+    } else {
+    }
+    
+    const tagWithHash = `#${tagName}`;
+    let title = column.title || '';
+    const wasActive = new RegExp(`#${tagName}\\b`, 'gi').test(title);
+    
+    
+    if (wasActive) {
+        const beforeRemoval = title;
+        title = title.replace(new RegExp(`#${tagName}\\b`, 'gi'), '').replace(/\s+/g, ' ').trim();
+    } else {
+        const rowMatch = title.match(/(#row\d+)$/i);
+        if (rowMatch) {
+            const beforeRow = title.substring(0, title.length - rowMatch[0].length).trim();
+            title = `${beforeRow} ${tagWithHash} ${rowMatch[0]}`;
+        } else {
+            title = `${title} ${tagWithHash}`.trim();
+        }
+    }
+    
+    // Update cached board directly - single source of truth
+    const oldTitle = column.title;
+    column.title = title;
+    
+    // Also update in cached board if different reference
+    if (window.cachedBoard) {
+        const cachedColumn = window.cachedBoard.columns.find(col => col.id === columnId);
+        if (cachedColumn) {
+            cachedColumn.title = title;
+        }
+    }
+    
+    // Mark as unsaved since we made a change
+    markUnsavedChanges();
+    
+    // Update DOM immediately using unique ID
+    updateColumnDisplayImmediate(columnId, title, !wasActive, tagName);
+    
+    // Update tag button appearance immediately
+    updateTagButtonAppearance(columnId, 'column', tagName, !wasActive);
+    
+    // Update tag category counts in menu
+    updateTagCategoryCounts(columnId, 'column');
+    
+    // Update corner badges immediately
+    updateCornerBadgesImmediate(columnId, 'column', title);
+    
+    // NEW CACHE SYSTEM: Changes are already in cachedBoard, mark as unsaved
+    
+    // Mark board as having unsaved changes
+    markUnsavedChanges();
+    
+}
+
+// IMPORTANT: This function correctly uses unique task.id and column.id
+// Never modify to use titles - this would break with duplicate titles
+/**
+ * Toggles a tag on/off for a task
+ * Purpose: Add or remove tags from task titles  
+ * Used by: Tag menu clicks for tasks
+ * @param {string} taskId - Task to modify
+ * @param {string} columnId - Parent column ID
+ * @param {string} tagName - Tag to toggle
+ * @param {Event} event - Click event
+ * Side effects: Updates pending changes, triggers visual updates
+ */
+function toggleTaskTag(taskId, columnId, tagName, event) {
+    
+    // Enhanced duplicate prevention with stronger key and longer timeout
+    const key = `task-${taskId}-${tagName}`;
+    const now = Date.now();
+    if (!window._lastTagExecution) {
+        window._lastTagExecution = {};
+    }
+    
+    if (window._lastTagExecution[key] && now - window._lastTagExecution[key] < 500) {
+        return;
+    }
+    window._lastTagExecution[key] = now;
+    
+    if (event) {
+        event.stopPropagation();
+        event.preventDefault();
+    }
+    
+    if (!window.currentBoard?.columns) {
+        console.warn('No currentBoard or columns available');
+        return;
+    }
+    
+    // Enhanced debugging for task finding
+    const column = window.currentBoard.columns.find(c => c.id === columnId);
+    if (!column) {
+        console.warn(`❌ Column not found: ${columnId}`);
+        return;
+    }
+    
+    const task = column?.tasks.find(t => t.id === taskId);
+    if (!task) {
+        console.warn(`❌ Task not found: ${taskId} in column ${columnId}`);
+        console.warn(`Available task IDs in column: ${column.tasks?.map(t => t.id).join(', ') || 'none'}`);
+        return;
+    }
+    
+    
+    // Also check DOM element
+    const domElement = document.querySelector(`[data-task-id="${taskId}"]`);
+    if (!domElement) {
+        console.warn(`❌ DOM element not found for task ID: ${taskId}`);
+        // Try to find any elements with data-task-id
+        const allTaskElements = document.querySelectorAll('[data-task-id]');
+        console.warn(`Available DOM task elements:`, Array.from(allTaskElements).map(el => el.getAttribute('data-task-id')));
+    } else {
+    }
+    
+    const tagWithHash = `#${tagName}`;
+    let title = task.title || '';
+    const wasActive = new RegExp(`#${tagName}\\b`, 'gi').test(title);
+    
+    
+    if (wasActive) {
+        const beforeRemoval = title;
+        title = title.replace(new RegExp(`#${tagName}\\b`, 'gi'), '').replace(/\s+/g, ' ').trim();
+    } else {
+        title = `${title} ${tagWithHash}`.trim();
+    }
+    
+    // NEW CACHE SYSTEM: Update cached board first - single source of truth
+    const oldTitle = task.title;
+    
+    // Update in cached board (primary source of truth for saves)
+    if (window.cachedBoard) {
+        const cachedColumn = window.cachedBoard.columns.find(col => col.id === columnId);
+        if (cachedColumn) {
+            const cachedTask = cachedColumn.tasks.find(t => t.id === taskId);
+            if (cachedTask) {
+                cachedTask.title = title;
+            } else {
+                console.warn(`❌ Task ${taskId} not found in cached board column ${columnId}`);
+            }
+        } else {
+            console.warn(`❌ Column ${columnId} not found in cached board`);
+        }
+    }
+    
+    // Also update currentBoard for compatibility (if it's a different reference)
+    task.title = title; // Update the task we found from currentBoard
+    if (window.currentBoard !== window.cachedBoard) {
+        // Task is already updated above since 'task' came from currentBoard
+    }
+    
+    // Mark as unsaved since we made a change
+    markUnsavedChanges();
+    
+    // Update DOM immediately using unique ID
+    updateTaskDisplayImmediate(taskId, title, !wasActive, tagName);
+    
+    // Update tag button appearance immediately
+    updateTagButtonAppearance(taskId, 'task', tagName, !wasActive);
+    
+    // Update tag category counts in menu
+    updateTagCategoryCounts(taskId, 'task', columnId);
+    
+    // Update corner badges immediately
+    updateCornerBadgesImmediate(taskId, 'task', title);
+    
+    // NEW CACHE SYSTEM: Changes are already in cachedBoard, mark as unsaved
+    
+    // Mark board as having unsaved changes  
+    markUnsavedChanges();
+    
+}
+
+// Enhanced DOM update functions using unique IDs
+// CRITICAL: Always use data-column-id and data-task-id selectors to avoid title conflicts
+/**
+ * Immediately updates column visual state in DOM
+ * Purpose: Real-time visual feedback before save
+ * Used by: Tag toggle operations
+ * @param {string} columnId - Column to update
+ * @param {string} newTitle - New title with tags
+ * @param {boolean} isActive - Whether tag is active
+ * @param {string} tagName - Tag being modified
+ */
+function updateColumnDisplayImmediate(columnId, newTitle, isActive, tagName) {
+    // Use unique ID to find column element - NEVER use titles for selection
+    const columnElement = document.querySelector(`[data-column-id="${columnId}"]`);
+    if (!columnElement) {
+        console.warn(`Column element not found for ID: ${columnId}`);
+        return;
+    }
+    
+    // Update title display
+    const titleElement = columnElement.querySelector('.column-title');
+    if (titleElement) {
+        const displayTitle = newTitle.replace(/#row\d+/gi, '').trim();
+        const renderedTitle = displayTitle ? 
+            (window.renderMarkdown ? window.renderMarkdown(displayTitle) : displayTitle) : 
+            '<span class="task-title-placeholder">Add title...</span>';
+        const columnRow = window.getColumnRow ? window.getColumnRow(newTitle) : 1;
+        const rowIndicator = (window.showRowTags && columnRow > 1) ? `<span class="column-row-tag">Row ${columnRow}</span>` : '';
+        titleElement.innerHTML = renderedTitle + rowIndicator;
+    }
+    
+    // Update edit field if it exists
+    const editElement = columnElement.querySelector('.column-title-edit');
+    if (editElement) {
+        editElement.value = newTitle;
+    }
+    
+    // Update data attributes for styling
+    const firstTag = window.extractFirstTag ? window.extractFirstTag(newTitle) : null;
+    if (firstTag) {
+        columnElement.setAttribute('data-column-tag', firstTag);
+    } else {
+        columnElement.removeAttribute('data-column-tag');
+    }
+    
+    const allTags = window.getActiveTagsInTitle ? window.getActiveTagsInTitle(newTitle) : [];
+    if (allTags.length > 0) {
+        columnElement.setAttribute('data-all-tags', allTags.join(' '));
+    } else {
+        columnElement.removeAttribute('data-all-tags');
+    }
+    
+    // Update header bars immediately
+    if (window.updateVisualTagState && typeof window.updateVisualTagState === 'function') {
+        const isCollapsed = columnElement.classList.contains('collapsed');
+        window.updateVisualTagState(columnElement, allTags, 'column', isCollapsed);
+    } else {
+        console.warn('updateVisualTagState function not available');
+    }
+    
+    // Update corner badges immediately
+    updateCornerBadgesImmediate(columnId, 'column', newTitle);
+    
+    // Update tag chip button state using unique identifiers
+    const button = document.querySelector(`.donut-menu-tag-chip[data-element-id="${columnId}"][data-tag-name="${tagName}"]`);
+    if (button) {
+        button.classList.toggle('active', isActive);
+        const checkbox = button.querySelector('.tag-chip-check');
+        if (checkbox) {
+            checkbox.textContent = isActive ? '✓' : '';
+        }
+        updateTagChipStyle(button, tagName, isActive);
+    }
+    
+    // Ensure the style for this specific tag exists without regenerating all styles
+    if (window.ensureTagStyleExists) {
+        window.ensureTagStyleExists(tagName);
+    }
+    
+    // Visual confirmation that tag was applied
+    if (isActive) {
+        // Add temporary visual flash to show tag was applied
+        columnElement.style.boxShadow = '0 0 8px rgba(0, 255, 0, 0.5)';
+        setTimeout(() => {
+            columnElement.style.boxShadow = '';
+        }, 300);
+    }
+    
+}
+
+// CRITICAL: Always use unique task IDs to prevent targeting wrong tasks with same titles
+function updateTaskDisplayImmediate(taskId, newTitle, isActive, tagName) {
+    // Use unique ID to find task element - NEVER use titles for selection
+    const taskElement = document.querySelector(`[data-task-id="${taskId}"]`);
+    if (!taskElement) {
+        console.warn(`Task element not found for ID: ${taskId}`);
+        return;
+    }
+    
+    // Update title display
+    const titleElement = taskElement.querySelector('.task-title-display');
+    if (titleElement) {
+        const renderedTitle = newTitle ? 
+            (window.renderMarkdown ? window.renderMarkdown(newTitle) : newTitle) :
+            '<span class="task-title-placeholder">Add title...</span>';
+        titleElement.innerHTML = renderedTitle;
+    }
+    
+    // Update edit field if it exists
+    const editElement = taskElement.querySelector('.task-title-edit');
+    if (editElement) {
+        editElement.value = newTitle;
+    }
+    
+    // Update data attributes for styling
+    const firstTag = window.extractFirstTag ? window.extractFirstTag(newTitle) : null;
+    if (firstTag) {
+        taskElement.setAttribute('data-task-tag', firstTag);
+    } else {
+        taskElement.removeAttribute('data-task-tag');
+    }
+    
+    const allTags = window.getActiveTagsInTitle ? window.getActiveTagsInTitle(newTitle) : [];
+    if (allTags.length > 0) {
+        taskElement.setAttribute('data-all-tags', allTags.join(' '));
+    } else {
+        taskElement.removeAttribute('data-all-tags');
+    }
+    
+    // Update header bars immediately
+    if (window.updateVisualTagState && typeof window.updateVisualTagState === 'function') {
+        const isCollapsed = taskElement.classList.contains('collapsed');
+        window.updateVisualTagState(taskElement, allTags, 'task', isCollapsed);
+    } else {
+        console.warn('updateVisualTagState function not available');
+    }
+    
+    // Update corner badges immediately
+    updateCornerBadgesImmediate(taskId, 'task', newTitle);
+    
+    // Update tag chip button state using unique identifiers
+    const button = document.querySelector(`.donut-menu-tag-chip[data-element-id="${taskId}"][data-tag-name="${tagName}"]`);
+    if (button) {
+        button.classList.toggle('active', isActive);
+        const checkbox = button.querySelector('.tag-chip-check');
+        if (checkbox) {
+            checkbox.textContent = isActive ? '✓' : '';
+        }
+        updateTagChipStyle(button, tagName, isActive);
+    }
+    
+    // Ensure the style for this specific tag exists without regenerating all styles
+    if (window.ensureTagStyleExists) {
+        window.ensureTagStyleExists(tagName);
+    }
+    
+    // Visual confirmation that tag was applied
+    if (isActive) {
+        // Add temporary visual flash to show tag was applied
+        taskElement.style.boxShadow = '0 0 8px rgba(0, 255, 0, 0.5)';
+        setTimeout(() => {
+            taskElement.style.boxShadow = '';
+        }, 300);
+    }
+    
+}
+
+function updateTagChipStyle(button, tagName, isActive) {
+    const config = window.getTagConfig ? window.getTagConfig(tagName) : null;
+    const isDarkTheme = document.body.classList.contains('vscode-dark') || 
+                       document.body.classList.contains('vscode-high-contrast');
+    
+    let bgColor = '#666';
+    let textColor = '#fff';
+    
+    if (config) {
+        const themeKey = isDarkTheme ? 'dark' : 'light';
+        const themeColors = config[themeKey] || config.light || {};
+        bgColor = themeColors.background || '#666';
+        textColor = themeColors.text || '#fff';
+    } else if (isDarkTheme) {
+        bgColor = '#555';
+        textColor = '#ddd';
+    } else {
+        bgColor = '#999';
+        textColor = '#fff';
+    }
+    
+    if (isActive) {
+        button.style.backgroundColor = bgColor;
+        button.style.color = textColor;
+    } else {
+        button.style.backgroundColor = 'transparent';
+        button.style.color = 'inherit';
+    }
+}
+
+/**
+ * Marks the cached board as having unsaved changes
+ * Purpose: Track when user makes changes that need saving
+ * Used by: All operations that modify the board
+ * Side effects: Updates unsaved flag and UI state
+ */
+function markUnsavedChanges() {
+    window.hasUnsavedChanges = true;
+    updateRefreshButtonState('unsaved', 1);
+    
+    // Always notify backend about unsaved changes state AND send the current cached board data
+    if (typeof vscode !== 'undefined') {
+        const boardToSend = window.cachedBoard || window.currentBoard;
+        
+        vscode.postMessage({
+            type: 'markUnsavedChanges',
+            hasUnsavedChanges: true,
+            cachedBoard: boardToSend // Send the current board data
+        });
+    }
+}
+
+/**
+ * Marks changes as saved and notifies backend
+ * Purpose: Track when changes have been saved successfully
+ * Used by: Save operations and discard operations
+ * Side effects: Clears unsaved flag and updates UI state
+ */
+function markSavedChanges() {
+    window.hasUnsavedChanges = false;
+    updateRefreshButtonState('default');
+    
+    // Always notify backend about saved state immediately
+    if (typeof vscode !== 'undefined') {
+        vscode.postMessage({
+            type: 'markUnsavedChanges',
+            hasUnsavedChanges: false
+        });
+    }
+}
+
+/**
+ * Checks if there are any unsaved changes in the cached board
+ * Purpose: Determine if save confirmation dialog should be shown
+ * Used by: Close/exit handlers
+ * Returns: true if there are unsaved changes
+ */
+function hasUnsavedChanges() {
+    return window.hasUnsavedChanges === true;
+}
+
+/**
+ * Compares two board states to find what has changed
+ * Purpose: Detect specific changes to send to VS Code
+ * Used by: Save operation to minimize messages sent
+ * Returns: Object with arrays of changes by type
+ */
+function compareBoards(savedBoard, cachedBoard) {
+    const changes = {
+        columnTitleChanges: [],
+        taskChanges: [],
+        taskMoves: [],
+        taskDeletions: [],
+        columnOrderChanged: false
+    };
+    
+    // Check if column order changed
+    const savedOrder = savedBoard.columns.map(col => col.id).join(',');
+    const cachedOrder = cachedBoard.columns.map(col => col.id).join(',');
+    if (savedOrder !== cachedOrder) {
+        changes.columnOrderChanged = true;
+    }
+    
+    // Find deleted tasks
+    savedBoard.columns.forEach(savedCol => {
+        savedCol.tasks.forEach(savedTask => {
+            let foundInCached = false;
+            for (const cachedCol of cachedBoard.columns) {
+                if (cachedCol.tasks.find(t => t.id === savedTask.id)) {
+                    foundInCached = true;
+                    break;
+                }
+            }
+            if (!foundInCached) {
+                changes.taskDeletions.push({
+                    taskId: savedTask.id,
+                    columnId: savedCol.id
+                });
+            }
+        });
+    });
+    
+    // Compare each column
+    cachedBoard.columns.forEach(cachedCol => {
+        const savedCol = savedBoard.columns.find(col => col.id === cachedCol.id);
+        if (!savedCol) return; // New column (shouldn't happen in our cache system)
+        
+        // Check column title changes
+        if (savedCol.title !== cachedCol.title) {
+            changes.columnTitleChanges.push({
+                columnId: cachedCol.id,
+                oldTitle: savedCol.title,
+                newTitle: cachedCol.title
+            });
+        }
+        
+        // Compare each task in this column
+        cachedCol.tasks.forEach((cachedTask, cachedIndex) => {
+            // Find task in saved board (it might be in a different column)
+            let savedTask = null;
+            let savedTaskColumn = null;
+            let savedTaskIndex = -1;
+            
+            for (const savedColumn of savedBoard.columns) {
+                const foundIndex = savedColumn.tasks.findIndex(t => t.id === cachedTask.id);
+                if (foundIndex >= 0) {
+                    savedTask = savedColumn.tasks[foundIndex];
+                    savedTaskColumn = savedColumn.id;
+                    savedTaskIndex = foundIndex;
+                    break;
+                }
+            }
+            
+            if (!savedTask) return; // New task (shouldn't happen in our cache system)
+            
+            // Check if task moved between columns or changed position
+            if (savedTaskColumn !== cachedCol.id || savedTaskIndex !== cachedIndex) {
+                changes.taskMoves.push({
+                    taskId: cachedTask.id,
+                    fromColumn: savedTaskColumn,
+                    toColumn: cachedCol.id,
+                    newIndex: cachedIndex
+                });
+            }
+            
+            // Check task content changes
+            if (savedTask.title !== cachedTask.title || savedTask.description !== cachedTask.description) {
+                changes.taskChanges.push({
+                    taskId: cachedTask.id,
+                    columnId: cachedCol.id, // Current column
+                    taskData: {
+                        title: cachedTask.title,
+                        description: cachedTask.description
+                    }
+                });
+            }
+        });
+    });
+    
+    return changes;
+}
+
+/**
+ * NEW CLEAN SAVE SYSTEM: Save complete cached board to markdown file
+ * Purpose: Save all changes (tags, moves, edits) from cache to file
+ * Used by: Manual save (Cmd+S) only
+ * Side effects: Sends board to VS Code for file write
+ * Note: Single source of truth - no more pending changes mess
+ */
+function saveCachedBoard() {
+    
+    if (!window.cachedBoard) {
+        console.warn('❌ No cached board data available!');
+        return;
+    }
+    
+    
+    // Send the complete board state to VS Code using a simple message
+    // This avoids complex sequential processing that might cause issues
+    vscode.postMessage({
+        type: 'saveBoardState',
+        board: window.cachedBoard
+    });
+    
+    
+    // Mark as saved and notify backend
+    if (window.cachedBoard) {
+        window.savedBoardState = JSON.parse(JSON.stringify(window.cachedBoard));
+    }
+    markSavedChanges();
+    
+    // Update UI to show saved state
+    updateRefreshButtonState('saved');
+    
+    // Clear any old pending changes (obsolete system cleanup)
+    if (window.pendingColumnChanges) window.pendingColumnChanges.clear();
+    if (window.pendingTaskChanges) window.pendingTaskChanges.clear();
+    
+}
+
+// Legacy function - redirect to new system
+function flushPendingTagChanges() {
+    saveCachedBoard();
+}
+
+// Retry function for failed saves
+function retryLastFlushedChanges() {
+    if (!window._lastFlushedChanges) {
+        console.warn('⚠️ No changes to retry');
+        return false;
+    }
+    
+    const { columns, tasks, timestamp } = window._lastFlushedChanges;
+    const timeSinceFlush = Date.now() - timestamp;
+    
+    // Don't retry if too much time has passed (5 minutes)
+    if (timeSinceFlush > 300000) {
+        console.warn('⚠️ Last flush too old to retry safely');
+        window._lastFlushedChanges = null;
+        return false;
+    }
+    
+    
+    // Re-add changes to pending and flush again
+    if (columns.size > 0) {
+        if (!window.pendingColumnChanges) {
+            window.pendingColumnChanges = new Map();
+        }
+        columns.forEach((value, key) => {
+            window.pendingColumnChanges.set(key, value);
+        });
+    }
+    
+    if (tasks.size > 0) {
+        if (!window.pendingTaskChanges) {
+            window.pendingTaskChanges = new Map();
+        }
+        tasks.forEach((value, key) => {
+            window.pendingTaskChanges.set(key, value);
+        });
+    }
+    
+    // Clear the retry data and flush again
+    window._lastFlushedChanges = null;
+    
+    // Add a small delay before retrying
+    setTimeout(() => {
+        flushPendingTagChanges();
+    }, 1000);
+    
+    return true;
+}
+
+/**
+ * Applies pending changes locally without saving to backend
+ * Purpose: Update local board state before drag operations
+ * Used by: Drag and drop operations that need consistent state
+ * Side effects: Updates currentBoard data, keeps pending changes intact
+ * Note: Does not send messages to VS Code or clear pending changes
+ */
+function applyPendingChangesLocally() {
+    
+    if (!window.currentBoard) {
+        console.warn('No currentBoard available for local updates');
+        return;
+    }
+    
+    let changesApplied = 0;
+    
+    // Apply column changes locally
+    if (window.pendingColumnChanges && window.pendingColumnChanges.size > 0) {
+        window.pendingColumnChanges.forEach(({ title, columnId }) => {
+            const column = window.currentBoard.columns.find(col => col.id === columnId);
+            if (column && column.title !== title) {
+                column.title = title;
+                changesApplied++;
+            }
+        });
+    }
+    
+    // Apply task changes locally
+    if (window.pendingTaskChanges && window.pendingTaskChanges.size > 0) {
+        window.pendingTaskChanges.forEach(({ taskId, columnId, taskData }) => {
+            // Search for task in ALL columns, not just the stored columnId
+            // This is critical for drag operations where task moves between columns
+            let task = null;
+            let actualColumn = null;
+            
+            for (const column of window.currentBoard.columns) {
+                task = column.tasks.find(t => t.id === taskId);
+                if (task) {
+                    actualColumn = column;
+                    break;
+                }
+            }
+            
+            if (task && actualColumn) {
+                if (taskData.title !== undefined && task.title !== taskData.title) {
+                    task.title = taskData.title;
+                    changesApplied++;
+                }
+                if (taskData.description !== undefined && task.description !== taskData.description) {
+                    task.description = taskData.description;
+                    changesApplied++;
+                }
+            } else {
+                console.warn(`📝 Could not find task ${taskId} in any column for local update`);
+            }
+        });
+    }
+    
+    return changesApplied;
+}
+
+// Function to handle save errors from the backend
+function handleSaveError(errorMessage) {
+    console.error('❌ Save error from backend:', errorMessage);
+    
+    // Update UI to show error state
+    updateRefreshButtonState('error');
+    
+    // Show user-friendly error message
+    if (errorMessage.includes('workspace edit')) {
+        console.warn('💾 Workspace edit failed - this might be due to:');
+        console.warn('  • File permissions');
+        console.warn('  • File is open in another editor');
+        console.warn('  • File was modified externally');
+        console.warn('  • VS Code is busy with other operations');
+        
+        // Attempt to retry after a delay
+        setTimeout(() => {
+            if (retryLastFlushedChanges()) {
+            } else {
+                console.warn('❌ Retry failed - manual refresh may be needed');
+            }
+        }, 2000);
+    }
+}
+
+// Modal functions
+function showInputModal(title, message, placeholder, onConfirm) {
+    document.getElementById('input-modal-title').textContent = title;
+    document.getElementById('input-modal-message').textContent = message;
+    const inputField = document.getElementById('input-modal-field');
+    inputField.placeholder = placeholder;
+    inputField.value = '';
+    document.getElementById('input-modal').style.display = 'block';
+    setTimeout(() => inputField.focus(), 100);
+
+    const confirmAction = () => {
+        const value = inputField.value.trim();
+        if (value) {
+            closeInputModal();
+            onConfirm(value);
+        }
+    };
+
+    document.getElementById('input-ok-btn').onclick = confirmAction;
+    inputField.onkeydown = e => {
+        if (e.key === 'Enter') {
+            confirmAction();
+        }
+    };
+}
+
+function closeInputModal() {
+    document.getElementById('input-modal').style.display = 'none';
+}
+
+function autoResize(textarea) {
+    textarea.style.height = 'auto';
+    textarea.style.height = textarea.scrollHeight + 'px';
+}
+
+function performSort() {
+    vscode.postMessage({ type: 'performSort' });
+}
+
+// Manual refresh function
+function manualRefresh() {
+    // First flush any pending tag changes immediately
+    flushPendingTagChanges();
+    
+    // Send all pending column changes
+    if (window.pendingColumnChanges && window.pendingColumnChanges.size > 0) {
+        window.pendingColumnChanges.forEach((change) => {
+            vscode.postMessage({
+                type: 'editColumnTitle',
+                columnId: change.columnId,
+                title: change.title
+            });
+        });
+        window.pendingColumnChanges.clear();
+    } else {
+    }
+    
+    // Send all pending task changes
+    if (window.pendingTaskChanges && window.pendingTaskChanges.size > 0) {
+        window.pendingTaskChanges.forEach((change) => {
+            vscode.postMessage({
+                type: 'editTask',
+                taskId: change.taskId,
+                columnId: change.columnId,
+                taskData: change.taskData
+            });
+        });
+        window.pendingTaskChanges.clear();
+    } else {
+    }
+    
+    // Clear any pending timeouts
+    if (window.columnTagUpdateTimeout) {
+        clearTimeout(window.columnTagUpdateTimeout);
+        window.columnTagUpdateTimeout = null;
+    }
+    if (window.taskTagUpdateTimeout) {
+        clearTimeout(window.taskTagUpdateTimeout);
+        window.taskTagUpdateTimeout = null;
+    }
+    
+    // Update button state to saved
+    updateRefreshButtonState('saved');
+    
+    // Small delay to let changes process, then force refresh from source
+    setTimeout(() => {
+        vscode.postMessage({ type: 'requestBoardUpdate', force: true });
+        vscode.postMessage({ type: 'showMessage', text: 'Refreshing from source...' });
+    }, 100);
+}
+
+// Function to update refresh button state
+/**
+ * Updates the refresh button to show save state
+ * Purpose: Visual feedback for pending/saved changes
+ * Used by: After any change, after saves
+ * @param {string} state - 'pending', 'saved', 'error', etc
+ * @param {number} count - Number of pending changes
+ */
+function updateRefreshButtonState(state, count = 0) {
+    const refreshBtn = document.getElementById('refresh-btn');
+    const refreshIcon = refreshBtn?.querySelector('.refresh-icon');
+    const refreshText = refreshBtn?.querySelector('.refresh-text');
+    
+    if (!refreshBtn || !refreshIcon || !refreshText) {
+        return;
+    }
+    
+    switch (state) {
+        case 'pending':
+            refreshBtn.classList.add('pending');
+            refreshBtn.classList.remove('saved');
+            refreshIcon.textContent = count > 0 ? count.toString() : '●';
+            refreshText.textContent = count > 0 ? `Pending (${count})` : 'Pending';
+            refreshBtn.title = `${count} changes pending - press Cmd+S (or Ctrl+S) to save`;
+            break;
+        case 'saved':
+            refreshBtn.classList.remove('pending');
+            refreshBtn.classList.add('saved');
+            refreshIcon.textContent = '✓';
+            refreshText.textContent = 'Saved';
+            refreshBtn.title = 'Changes saved - click to refresh from source';
+            // Reset to normal state after 2 seconds
+            setTimeout(() => {
+                refreshBtn.classList.remove('saved');
+                refreshIcon.textContent = '↻';
+                refreshText.textContent = 'Refresh';
+                refreshBtn.title = 'Refresh from source markdown';
+            }, 2000);
+            break;
+        case 'unsaved':
+            refreshBtn.classList.remove('saved');
+            refreshBtn.classList.add('pending');
+            refreshIcon.textContent = '!';
+            refreshText.textContent = 'Unsaved';
+            refreshBtn.title = 'Changes have been made - click to refresh and save all changes';
+            break;
+        case 'error':
+            refreshBtn.classList.remove('pending', 'saved');
+            refreshBtn.classList.add('error');
+            refreshIcon.textContent = '❌';
+            refreshText.textContent = 'Error';
+            refreshBtn.title = 'Save failed - click to try again';
+            break;
+        default:
+            refreshBtn.classList.remove('pending', 'saved');
+            refreshIcon.textContent = '↻';
+            refreshText.textContent = 'Refresh';
+            refreshBtn.title = 'Refresh from source markdown';
+            break;
+    }
+}
+
+// Update tag button appearance immediately when toggled
+function updateTagButtonAppearance(id, type, tagName, isActive) {
+    
+    // Find the tag button using the same ID pattern as in generateGroupTagItems
+    const buttonId = `tag-chip-${type}-${id}-${tagName}`.replace(/[^a-zA-Z0-9-]/g, '-');
+    const button = document.getElementById(buttonId);
+    
+    if (!button) {
+        return;
+    }
+    
+    // Get tag configuration for colors (reuse logic from boardRenderer.js)
+    const config = window.getTagConfig ? window.getTagConfig(tagName) : null;
+    let bgColor = '#666';
+    let textColor = '#fff';
+    let bgDark = null;
+    
+    if (config) {
+        const isDarkTheme = document.body.classList.contains('vscode-dark') || 
+                           document.body.classList.contains('vscode-high-contrast');
+        const themeKey = isDarkTheme ? 'dark' : 'light';
+        
+        // Use the appropriate color config based on type (card or column)
+        let colorConfig = null;
+        if (type === 'column' && config.column) {
+            colorConfig = config.column[themeKey] || config.column.light || {};
+            bgDark = colorConfig.backgroundDark || colorConfig.background;
+        } else if (type === 'task' && config.card) {
+            colorConfig = config.card[themeKey] || config.card.light || {};
+            bgDark = colorConfig.backgroundDark || colorConfig.background;
+        } else {
+            // Fallback to basic theme colors if specific type not found
+            colorConfig = config[themeKey] || config.light || {};
+        }
+        
+        bgColor = colorConfig.background || '#666';
+        textColor = colorConfig.text || '#fff';
+        
+        // If we have a backgroundDark, interpolate it for a subtle effect
+        if (bgDark && window.interpolateColor) {
+            const editorBg = getComputedStyle(document.documentElement).getPropertyValue('--vscode-editor-background') || '#ffffff';
+            // Use a lighter interpolation for the button background when active
+            bgColor = window.interpolateColor(editorBg, bgDark, isActive ? 0.25 : 0.1);
+        }
+    }
+    
+    // Update button class
+    if (isActive) {
+        button.classList.add('active');
+    } else {
+        button.classList.remove('active');
+    }
+    
+    // Update button styling
+    button.style.backgroundColor = isActive ? bgColor : 'transparent';
+    button.style.color = isActive ? textColor : (bgDark ? bgDark : 'inherit');
+    button.style.borderColor = bgDark || bgColor;
+    
+    if (!isActive && bgDark) {
+        button.style.border = `2px solid ${bgDark}`;
+    }
+    
+    // Update the checkmark
+    const checkElement = button.querySelector('.tag-chip-check');
+    if (checkElement) {
+        checkElement.textContent = isActive ? '✓' : '';
+    }
+    
+    // Update the tag name color for inactive buttons
+    const nameElement = button.querySelector('.tag-chip-name');
+    if (nameElement && !isActive && bgDark) {
+        nameElement.style.color = bgDark;
+    } else if (nameElement) {
+        nameElement.style.color = '';
+    }
+    
+}
+
+// Update corner badges immediately for an element
+function updateCornerBadgesImmediate(elementId, elementType, newTitle) {
+    
+    // Find the element
+    const selector = elementType === 'column' ? `[data-column-id="${elementId}"]` : `[data-task-id="${elementId}"]`;
+    const element = document.querySelector(selector);
+    if (!element) {
+        console.warn(`❌ Element not found for ${elementType} ID: ${elementId}`);
+        return;
+    }
+    
+    // Get all active tags from the new title
+    const activeTags = getActiveTagsInTitle(newTitle);
+    
+    
+    // Update data-all-tags attribute
+    if (activeTags.length > 0) {
+        element.setAttribute('data-all-tags', activeTags.join(' '));
+    } else {
+        element.removeAttribute('data-all-tags');
+    }
+    
+    // Find existing corner badges container or create one
+    let badgesContainer = element.querySelector('.corner-badges-container');
+    if (!badgesContainer) {
+        badgesContainer = document.createElement('div');
+        badgesContainer.className = 'corner-badges-container';
+        badgesContainer.style.cssText = 'position: absolute; top: 0; left: 0; right: 0; bottom: 0; pointer-events: none; z-index: 10;';
+        element.appendChild(badgesContainer);
+        // Ensure parent has relative positioning
+        // if (!element.style.position || element.style.position === 'static') {
+        //     element.style.position = 'relative';
+        // }
+    }
+    
+    // Generate new badges HTML
+    const newBadgesHtml = getAllCornerBadgesHtml(activeTags, elementType);
+    
+    // Clear and update badges
+    badgesContainer.innerHTML = newBadgesHtml;
+    
+    // If no badges, remove container to prevent empty space
+    if (!newBadgesHtml || newBadgesHtml.trim() === '') {
+        badgesContainer.remove();
+    }
+    
+}
+
+// Update tag category counts in the open dropdown menu
+function updateTagCategoryCounts(id, type, columnId = null) {
+    
+    // Get current title to check which tags are active
+    let currentTitle = '';
+    if (type === 'column') {
+        const column = currentBoard?.columns?.find(c => c.id === id);
+        currentTitle = column?.title || '';
+    } else if (type === 'task' && columnId) {
+        const column = currentBoard?.columns?.find(c => c.id === columnId);
+        const task = column?.tasks?.find(t => t.id === id);
+        currentTitle = task?.title || '';
+    }
+    
+    // Get active tags
+    const activeTags = getActiveTagsInTitle(currentTitle);
+    
+    // Find the active dropdown menu that contains category items for this element
+    // First try to find it in the menu, then check if it's been moved to body
+    const activeMenu = document.querySelector('.donut-menu.active');
+    let activeDropdown = activeMenu?.querySelector('.donut-menu-dropdown');
+    
+    if (!activeDropdown) {
+        // Look for moved dropdowns in body that belong to the active menu
+        const movedDropdowns = document.body.querySelectorAll('.donut-menu-dropdown.moved-to-body');
+        activeDropdown = Array.from(movedDropdowns).find(d => d._originalParent === activeMenu);
+    }
+    
+    if (!activeDropdown) {
+        return;
+    }
+    
+    // Update configured tag group counts
+    const tagConfig = window.tagColors || {};
+    Object.keys(tagConfig).forEach(groupKey => {
+        const groupValue = tagConfig[groupKey];
+        
+        if (groupValue && typeof groupValue === 'object') {
+            let groupTags = [];
+            
+            // Check if this is a direct tag configuration or a group
+            if (groupValue.light || groupValue.dark) {
+                groupTags = [groupKey];
+            } else {
+                Object.keys(groupValue).forEach(tagKey => {
+                    const tagValue = groupValue[tagKey];
+                    if (tagValue && typeof tagValue === 'object' && (tagValue.light || tagValue.dark)) {
+                        groupTags.push(tagKey);
+                    }
+                });
+            }
+            
+            if (groupTags.length > 0) {
+                // Find the menu item for this group
+                const menuItem = activeDropdown.querySelector(`[data-group="${groupKey}"]`);
+                if (menuItem) {
+                    // Count active tags in this group
+                    const activeCount = groupTags.filter(tag => 
+                        activeTags.includes(tag.toLowerCase())
+                    ).length;
+                    
+                    // Update or create count badge
+                    let countBadge = menuItem.querySelector('span:last-child');
+                    if (activeCount > 0) {
+                        if (countBadge && countBadge.style.opacity) {
+                            // Update existing badge
+                            countBadge.textContent = activeCount;
+                        } else {
+                            // Create new badge
+                            const badge = document.createElement('span');
+                            badge.style.cssText = 'opacity: 0.7; margin-left: auto; padding-left: 10px;';
+                            badge.textContent = activeCount;
+                            menuItem.appendChild(badge);
+                        }
+                    } else {
+                        // Remove badge if count is 0
+                        if (countBadge && countBadge.style.opacity) {
+                            countBadge.remove();
+                        }
+                    }
+                }
+            }
+        }
+    });
+    
+    // Update custom tag group count
+    const customMenuItem = activeDropdown.querySelector('[data-group="custom"]');
+    if (customMenuItem) {
+        const userAddedTags = getUserAddedTags();
+        const activeCustomCount = userAddedTags.filter(tag => 
+            activeTags.includes(tag.toLowerCase())
+        ).length;
+        
+        let customCountBadge = customMenuItem.querySelector('span:last-child');
+        if (activeCustomCount > 0) {
+            if (customCountBadge && customCountBadge.style.opacity) {
+                customCountBadge.textContent = activeCustomCount;
+            } else {
+                const badge = document.createElement('span');
+                badge.style.cssText = 'opacity: 0.7; margin-left: auto; padding-left: 10px;';
+                badge.textContent = activeCustomCount;
+                customMenuItem.appendChild(badge);
+            }
+        } else {
+            if (customCountBadge && customCountBadge.style.opacity) {
+                customCountBadge.remove();
+            }
+        }
+    }
+    
+    // Show/hide "Remove all tags" option
+    const removeAllButton = activeDropdown.querySelector('[onclick*="removeAllTags"]');
+    if (activeTags.length > 0) {
+        if (!removeAllButton) {
+            // Add remove all tags option
+            const divider = document.createElement('div');
+            divider.className = 'donut-menu-divider';
+            
+            const button = document.createElement('button');
+            button.className = 'donut-menu-item';
+            button.onclick = () => removeAllTags(id, type, columnId);
+            button.textContent = 'Remove all tags';
+            
+            activeDropdown.appendChild(divider);
+            activeDropdown.appendChild(button);
+        }
+    } else {
+        // Remove "Remove all tags" option if no active tags
+        if (removeAllButton) {
+            const divider = removeAllButton.previousElementSibling;
+            if (divider && divider.classList.contains('donut-menu-divider')) {
+                divider.remove();
+            }
+            removeAllButton.remove();
+        }
+    }
+    
+}
+
+// Make functions globally available
+window.toggleDonutMenu = toggleDonutMenu;
+window.toggleFileBarMenu = toggleFileBarMenu;
+window.closeAllMenus = closeAllMenus;
+window.handleColumnTagClick = (columnId, tagName, event) => toggleColumnTag(columnId, tagName, event);
+window.handleTaskTagClick = (taskId, columnId, tagName, event) => toggleTaskTag(taskId, columnId, tagName, event);
+window.updateTagChipStyle = updateTagChipStyle;
+window.updateTagButtonAppearance = updateTagButtonAppearance;
+// NEW CACHE SYSTEM - Single save function
+window.saveCachedBoard = saveCachedBoard;
+window.markUnsavedChanges = markUnsavedChanges;
+window.hasUnsavedChanges = hasUnsavedChanges;
+window.flushPendingTagChanges = flushPendingTagChanges; // Legacy redirect
+window.updateRefreshButtonState = updateRefreshButtonState;
+window.handleSaveError = handleSaveError;
+
+// Legacy/compatibility functions - marked for removal
+window.applyPendingChangesLocally = applyPendingChangesLocally;
+// Update visual tag state - handles borders and other tag-based styling
+function updateVisualTagState(element, allTags, elementType, isCollapsed) {
+    
+    // Update primary tag attribute (for primary styling like borders)
+    const primaryTag = allTags.length > 0 ? allTags[0] : null;
+    const tagAttribute = elementType === 'column' ? 'data-column-tag' : 'data-task-tag';
+    
+    if (primaryTag) {
+        element.setAttribute(tagAttribute, primaryTag);
+        
+        // Ensure style exists for the primary tag
+        if (window.ensureTagStyleExists) {
+            window.ensureTagStyleExists(primaryTag);
+        }
+    } else {
+        element.removeAttribute(tagAttribute);
+    }
+    
+    // Update all-tags attribute (for multi-tag styling)
+    if (allTags.length > 0) {
+        element.setAttribute('data-all-tags', allTags.join(' '));
+        
+        // Ensure styles exist for all tags
+        if (window.ensureTagStyleExists) {
+            allTags.forEach(tag => {
+                window.ensureTagStyleExists(tag);
+            });
+        }
+    } else {
+        element.removeAttribute('data-all-tags');
+    }
+    
+    // Update all visual tag elements immediately (headers, footers, borders, badges)
+    updateAllVisualTagElements(element, allTags, elementType);
+    
+    // Force a style recalculation to ensure CSS changes are applied immediately
+    element.offsetHeight; // Trigger reflow
+    
+}
+
+// Comprehensive function to update ALL visual tag elements immediately
+function updateAllVisualTagElements(element, allTags, elementType) {
+    
+    // 1. CLEAN UP - Remove all existing visual tag elements
+    element.querySelectorAll('.header-bar, .footer-bar, .header-bars-container, .footer-bars-container, .corner-badges-container').forEach(el => el.remove());
+    element.classList.remove('has-header-bar', 'has-footer-bar', 'has-header-label', 'has-footer-label');
+    
+    if (allTags.length === 0) {
+        return;
+    }
+    
+    // 2. ENSURE STYLES - Make sure CSS exists for all tags
+    allTags.forEach(tag => {
+        if (window.ensureTagStyleExists) {
+            window.ensureTagStyleExists(tag);
+        }
+    });
+    
+    // 3. CORNER BADGES - Update badges immediately
+    let badgesContainer = element.querySelector('.corner-badges-container');
+    if (!badgesContainer && window.getAllCornerBadgesHtml) {
+        const badgesHtml = window.getAllCornerBadgesHtml(allTags, elementType);
+        if (badgesHtml && badgesHtml.trim() !== '') {
+            badgesContainer = document.createElement('div');
+            badgesContainer.className = 'corner-badges-container';
+            badgesContainer.style.cssText = 'position: absolute; top: 0; left: 0; right: 0; bottom: 0; pointer-events: none; z-index: 10;';
+            badgesContainer.innerHTML = badgesHtml;
+            element.appendChild(badgesContainer);
+            // Ensure parent has relative positioning
+            // if (!element.style.position || element.style.position === 'static') {
+            //     element.style.position = 'relative';
+            // }
+        }
+    }
+    
+    // 4. HEADER BARS - Create header bars for tags that have them
+    const headerBars = [];
+    let hasHeaderLabel = false;
+    allTags.forEach(tag => {
+        if (window.getTagConfig) {
+            const config = window.getTagConfig(tag);
+            if (config && config.headerBar) {
+                const headerBar = document.createElement('div');
+                headerBar.className = `header-bar header-bar-${tag.toLowerCase()}`;
+                headerBars.push(headerBar);
+                if (config.headerBar.label) hasHeaderLabel = true;
+            }
+        }
+    });
+    
+    if (headerBars.length > 0) {
+        const isCollapsed = element.classList.contains('collapsed');
+        if (isCollapsed) {
+            // For collapsed elements, add bars directly to the column
+            headerBars.forEach(bar => element.appendChild(bar));
+        } else {
+            // For expanded elements, find column-inner and add container there
+            const columnInner = element.querySelector('.column-inner');
+            if (columnInner) {
+                const headerContainer = document.createElement('div');
+                headerContainer.className = 'header-bars-container';
+                headerBars.forEach(bar => headerContainer.appendChild(bar));
+                // Header container should be first child, so insert at the beginning
+                columnInner.insertBefore(headerContainer, columnInner.firstChild);
+            } else {
+                // Fallback: add directly to element if no column-inner found
+                const headerContainer = document.createElement('div');
+                headerContainer.className = 'header-bars-container';
+                headerBars.forEach(bar => headerContainer.appendChild(bar));
+                element.appendChild(headerContainer);
+            }
+        }
+        element.classList.add('has-header-bar');
+        // if (hasHeaderLabel) element.classList.add('has-header-label');
+    }
+    
+    // 5. FOOTER BARS - Create footer bars for tags that have them
+    const footerBars = [];
+    let hasFooterLabel = false;
+    allTags.forEach(tag => {
+        if (window.getTagConfig) {
+            const config = window.getTagConfig(tag);
+            if (config && config.footerBar) {
+                const footerBar = document.createElement('div');
+                footerBar.className = `footer-bar footer-bar-${tag.toLowerCase()}`;
+                footerBars.push(footerBar);
+                if (config.footerBar.label) hasFooterLabel = true;
+            }
+        }
+    });
+    
+    if (footerBars.length > 0) {
+        const isCollapsed = element.classList.contains('collapsed');
+        if (isCollapsed) {
+            // For collapsed elements, add bars directly to the column
+            footerBars.forEach(bar => element.appendChild(bar));
+        } else {
+            // For expanded elements, find column-inner and add container there
+            const columnInner = element.querySelector('.column-inner');
+            if (columnInner) {
+                const footerContainer = document.createElement('div');
+                footerContainer.className = 'footer-bars-container';
+                footerBars.forEach(bar => footerContainer.appendChild(bar));
+                columnInner.appendChild(footerContainer);
+            } else {
+                // Fallback: add directly to element if no column-inner found
+                const footerContainer = document.createElement('div');
+                footerContainer.className = 'footer-bars-container';
+                footerBars.forEach(bar => footerContainer.appendChild(bar));
+                element.appendChild(footerContainer);
+            }
+        }
+        element.classList.add('has-footer-bar');
+        if (hasFooterLabel) element.classList.add('has-footer-label');
+    }
+    
+}
+
+window.updateTagCategoryCounts = updateTagCategoryCounts;
+window.unfoldColumnIfCollapsed = unfoldColumnIfCollapsed;
+window.cleanupDropdown = cleanupDropdown;
+window.columnTagUpdateTimeout = null;
+window.taskTagUpdateTimeout = null;
+window.toggleColumnTag = toggleColumnTag;
+window.toggleTaskTag = toggleTaskTag;
+window.submenuGenerator = window.menuManager; // Compatibility alias
+window.manualRefresh = manualRefresh;
+window.updateVisualTagState = updateVisualTagState;
+window.updateAllVisualTagElements = updateAllVisualTagElements;
+

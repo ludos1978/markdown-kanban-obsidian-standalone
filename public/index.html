@@ -6,8 +6,6 @@
     <title>Enhanced Markdown Kanban</title>
     <link href="webview.css" rel="stylesheet">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/markdown-it/13.0.2/markdown-it.min.js"></script>
-    <script src="ui-functions.js"></script>
-    <script src="websocket-client.js"></script>
     <script src="electron-client.js"></script>
     <style>
     </style>
@@ -58,7 +56,7 @@
                 
                 <!-- File Bar Burger Menu -->
                 <div class="file-bar-menu">
-                    <button class="file-bar-menu-btn" onclick="toggleFileBarMenu(event, this)">
+                    <button class="file-bar-menu-btn" onclick="console.log('button clicked'); const menu = this.parentElement; console.log('menu element:', menu); const wasActive = menu.classList.contains('active'); menu.classList.toggle('active'); console.log('active class toggled:', menu.classList.contains('active')); if (!wasActive && menu.classList.contains('active')) { const dropdown = menu.querySelector('.file-bar-menu-dropdown'); console.log('dropdown found:', !!dropdown); if (dropdown) { console.log('positioning dropdown with corrected position...'); const rect = this.getBoundingClientRect(); dropdown.style.position = 'fixed'; dropdown.style.top = (rect.bottom + 4) + 'px'; dropdown.style.right = '0px'; dropdown.style.display = 'block'; console.log('corrected positioning applied'); } }">
                         <span class="menu-icon">☰</span>
                         <span class="menu-text">Menu</span>
                     </button>
@@ -106,6 +104,15 @@
                                 <button class="file-bar-menu-item" onclick="setRowHeight('19em')">300px (~19em)</button>
                                 <div class="file-bar-menu-divider"></div>
                                 <button class="file-bar-menu-item" onclick="setRowHeight('auto')">Auto Height</button>
+                            </div>
+                        </div>
+                        <div class="file-bar-menu-divider"></div>
+                        <div class="file-bar-menu-item has-submenu">
+                            <span class="menu-icon">🎨</span> Theme
+                            <div class="file-bar-menu-submenu">
+                                <button class="file-bar-menu-item" onclick="setTheme('dark')">Dark Theme</button>
+                                <button class="file-bar-menu-item" onclick="setTheme('light')">Light Theme</button>
+                                <button class="file-bar-menu-item" onclick="setTheme('blue')">Blue Theme</button>
                             </div>
                         </div>
                     </div>

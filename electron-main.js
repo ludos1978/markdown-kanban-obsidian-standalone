@@ -4,14 +4,17 @@ const fs = require('fs').promises;
 const chokidar = require('chokidar');
 const { MarkdownKanbanParser } = require('./src/standalone/markdownParserStandalone');
 const { BoardOperations } = require('./src/standalone/boardOperationsStandalone');
+const ConfigManager = require('./config-manager');
 
 class ElectronKanbanApp {
     constructor() {
         this.mainWindow = null;
         this.parser = new MarkdownKanbanParser();
         this.boardOperations = new BoardOperations();
+        this.configManager = new ConfigManager();
         this.currentDocument = null;
         this.currentBoard = null;
+        this.config = null;
         this.undoStack = [];
         this.redoStack = [];
         this.fileWatcher = null;
@@ -76,10 +79,21 @@ class ElectronKanbanApp {
         // Load the HTML file
         this.mainWindow.loadFile('public/index.html');
 
-        // Open DevTools in development
-        if (process.env.NODE_ENV === 'development') {
-            this.mainWindow.webContents.openDevTools();
-        }
+        // Open DevTools for debugging (disabled for now)
+        // this.mainWindow.webContents.openDevTools();
+        
+        // Add debugging for main process
+        this.mainWindow.webContents.on('did-finish-load', () => {
+            console.log('Window loaded successfully');
+        });
+        
+        // Forward renderer console messages to main process
+        this.mainWindow.webContents.on('console-message', (event, level, message, line, sourceId) => {
+            console.log(`[RENDERER ${level}]:`, message);
+            if (line && sourceId) {
+                console.log(`  at ${sourceId}:${line}`);
+            }
+        });
 
         // Handle window closed
         this.mainWindow.on('closed', () => {
@@ -183,7 +197,15 @@ class ElectronKanbanApp {
 
         // Handle configuration
         ipcMain.handle('get-config', async (event) => {
-            return this.getConfig();
+            return await this.getConfig();
+        });
+        
+        ipcMain.handle('update-config', async (event, updates) => {
+            return await this.updateConfig(updates);
+        });
+        
+        ipcMain.handle('open-config-file', async (event) => {
+            return await this.openConfigFile();
         });
 
         // Handle links
@@ -193,8 +215,11 @@ class ElectronKanbanApp {
     }
 
     async loadFile(filePath) {
+        console.log('loadFile called with:', filePath);
         try {
+            console.log('Reading file...');
             const content = await fs.readFile(filePath, 'utf8');
+            console.log('File read successfully, content length:', content.length);
             
             this.currentDocument = {
                 path: filePath,
@@ -203,7 +228,9 @@ class ElectronKanbanApp {
             };
 
             // Parse markdown to board
+            console.log('Parsing markdown...');
             this.currentBoard = this.parser.parseMarkdown(content);
+            console.log('Board parsed:', this.currentBoard);
             
             // Update window title
             this.mainWindow.setTitle(`Kanban: ${path.basename(filePath)}`);
@@ -212,6 +239,7 @@ class ElectronKanbanApp {
             this.setupFileWatcher(filePath);
             
             // Send to renderer
+            console.log('Sending board-loaded event to renderer...');
             this.mainWindow.webContents.send('board-loaded', {
                 board: this.currentBoard,
                 filePath: filePath,
@@ -220,6 +248,7 @@ class ElectronKanbanApp {
 
             // Send file info
             const stats = await fs.stat(filePath);
+            console.log('Sending file-info event to renderer...');
             this.mainWindow.webContents.send('file-info', {
                 path: filePath,
                 name: path.basename(filePath),
@@ -228,6 +257,7 @@ class ElectronKanbanApp {
                 modified: stats.mtime
             });
 
+            console.log('loadFile completed successfully');
             return { success: true, filePath };
 
         } catch (error) {
@@ -355,6 +385,7 @@ class ElectronKanbanApp {
     }
 
     async openFileDialog() {
+        console.log('openFileDialog called');
         try {
             const result = await dialog.showOpenDialog(this.mainWindow, {
                 properties: ['openFile'],
@@ -363,6 +394,8 @@ class ElectronKanbanApp {
                     { name: 'All files', extensions: ['*'] }
                 ]
             });
+
+            console.log('Dialog result:', result);
 
             if (!result.canceled && result.filePaths.length > 0) {
                 await this.loadFile(result.filePaths[0]);
@@ -444,17 +477,32 @@ class ElectronKanbanApp {
         return { success: false, error: 'No current document' };
     }
 
-    getConfig() {
-        return {
-            enableBackups: true,
-            backupInterval: 15,
-            backupLocation: 'same-folder',
-            maxBackupsPerFile: 10,
-            openLinksInNewTab: false,
-            whitespace: '4px',
-            maxRowHeight: 0,
-            showRowTags: false
-        };
+    async getConfig() {
+        if (!this.config) {
+            this.config = await this.configManager.loadConfig();
+        }
+        return this.config;
+    }
+    
+    async updateConfig(updates) {
+        try {
+            this.config = await this.configManager.updateConfig(updates);
+            return { success: true, config: this.config };
+        } catch (error) {
+            console.error('Failed to update config:', error);
+            return { success: false, error: error.message };
+        }
+    }
+    
+    async openConfigFile() {
+        try {
+            const configPath = this.configManager.getConfigPath();
+            await shell.openPath(configPath);
+            return { success: true, path: configPath };
+        } catch (error) {
+            console.error('Failed to open config file:', error);
+            return { success: false, error: error.message };
+        }
     }
 
     setupFileWatcher(filePath) {

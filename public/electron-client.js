@@ -1,4 +1,5 @@
 // Electron IPC client for Kanban board
+console.log('electron-client.js loaded');
 
 class ElectronKanbanClient {
     constructor() {
@@ -29,8 +30,11 @@ class ElectronKanbanClient {
             return;
         }
         
+        console.log('Setting up Electron event listeners...');
+        
         // Listen to main process events
         window.electronAPI.onBoardLoaded((event, data) => {
+            console.log('Received board-loaded event:', data);
             this.loadBoard(data.board, data.filePath, data.fileName);
         });
         
@@ -132,11 +136,54 @@ class ElectronKanbanClient {
     }
     
     loadBoard(board, filePath, fileName) {
+        console.log('loadBoard called with:', { board, filePath, fileName });
         this.board = board;
         
-        // Update UI - call existing kanban board rendering functions
-        if (typeof window.renderKanbanBoard === 'function') {
-            window.renderKanbanBoard(board);
+        // Update UI - use original VSCode extension rendering system
+        console.log('Setting currentBoard global variable...');
+        
+        // Force board to be valid if it has columns (be more lenient)
+        if (board && board.columns && Array.isArray(board.columns) && board.columns.length > 0) {
+            board.valid = true;
+            console.log('Forced board to be valid - has columns:', board.columns.length);
+        }
+        
+        // Initialize cache system properly (matching webview.js expectations)
+        if (!window.cachedBoard) {
+            window.cachedBoard = JSON.parse(JSON.stringify(board)); // Deep clone
+            window.currentBoard = window.cachedBoard; // Keep for compatibility
+            window.savedBoardState = JSON.parse(JSON.stringify(board)); // Reference for unsaved detection
+            window.hasUnsavedChanges = false;
+            console.log('Initialized board cache system');
+        } else {
+            // Always update the cached board when receiving updates from backend
+            window.cachedBoard = JSON.parse(JSON.stringify(board)); 
+            
+            // If this is a save confirmation (no unsaved changes), update the saved reference
+            if (!window.hasUnsavedChanges) {
+                window.savedBoardState = JSON.parse(JSON.stringify(board));
+            }
+        }
+        
+        window.currentBoard = window.cachedBoard;
+        currentBoard = window.cachedBoard; // Also set the local variable in boardRenderer.js
+        
+        console.log('About to call original renderBoard...');
+        console.log('typeof renderBoard:', typeof renderBoard);
+        
+        // Use the original renderBoard function which includes all UI elements
+        try {
+            renderBoard();
+            console.log('renderBoard called successfully');
+        } catch (error) {
+            console.error('Error calling renderBoard:', error);
+            // Fallback to simplified rendering
+            try {
+                renderKanbanBoard(board);
+                console.log('Fallback renderKanbanBoard called successfully');
+            } catch (fallbackError) {
+                console.error('Error calling fallback renderKanbanBoard:', fallbackError);
+            }
         }
         
         // Update file info
@@ -144,6 +191,9 @@ class ElectronKanbanClient {
             const fileNameElement = document.getElementById('file-name');
             if (fileNameElement) {
                 fileNameElement.textContent = fileName;
+                console.log('Updated file name to:', fileName);
+            } else {
+                console.error('file-name element not found');
             }
         }
     }
@@ -273,17 +323,28 @@ class ElectronKanbanClient {
 let kanbanClient;
 
 document.addEventListener('DOMContentLoaded', () => {
+    console.log('DOM loaded, checking for electronAPI...');
+    console.log('window.electronAPI available:', !!window.electronAPI);
+    console.log('window.electronAPI contents:', window.electronAPI);
+    
     if (window.electronAPI) {
+        console.log('Creating ElectronKanbanClient...');
         kanbanClient = new ElectronKanbanClient();
         
         // Expose client globally for debugging and compatibility
         window.kanbanClient = kanbanClient;
         
+        // Restore saved theme (setTheme function needs to be implemented)
+        // const savedTheme = localStorage.getItem('kanban-theme') || 'dark';
+        // setTheme(savedTheme);
+        
         // Provide legacy vscode API compatibility
         if (!window.vscode) {
             window.vscode = {
                 postMessage: async (message) => {
-                    switch (message.command) {
+                    // Handle both command and type formats from original extension
+                    const command = message.command || message.type;
+                    switch (command) {
                         case 'saveFile':
                             return kanbanClient.saveFile();
                         case 'updateBoard':
@@ -293,13 +354,22 @@ document.addEventListener('DOMContentLoaded', () => {
                         case 'redo':
                             return kanbanClient.redo();
                         case 'openFileDialog':
+                        case 'selectFile': // Original extension uses 'selectFile'
                             return kanbanClient.openFileDialog();
                         case 'searchFiles':
                             return kanbanClient.searchFiles(message.query);
                         case 'openLink':
                             return kanbanClient.openLink(message.path);
+                        case 'requestBoardUpdate':
+                            // Original extension requests board update - we can ignore this in Electron
+                            console.log('Ignoring requestBoardUpdate - board is already loaded');
+                            return Promise.resolve();
+                        case 'requestFileInfo':
+                            // Original extension requests file info - we can ignore this in Electron  
+                            console.log('Ignoring requestFileInfo - file info is already provided');
+                            return Promise.resolve();
                         default:
-                            console.warn('Unknown vscode command:', message.command);
+                            console.warn('Unknown vscode command:', command, 'Full message:', message);
                     }
                 }
             };

@@ -40,7 +40,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
 contextBridge.exposeInMainWorld('vscode', {
     postMessage: (message) => {
         // Convert VSCode-style messages to Electron IPC calls
-        switch (message.command) {
+        // Handle both command and type formats from original extension
+        const command = message.command || message.type;
+        switch (command) {
             case 'loadFile':
                 return ipcRenderer.invoke('load-file', message.path);
             case 'saveFile':
@@ -52,6 +54,7 @@ contextBridge.exposeInMainWorld('vscode', {
             case 'redo':
                 return ipcRenderer.invoke('redo');
             case 'openFileDialog':
+            case 'selectFile': // Original extension uses 'selectFile'
                 return ipcRenderer.invoke('open-file-dialog');
             case 'searchFiles':
                 return ipcRenderer.invoke('search-files', message.query);
@@ -60,7 +63,7 @@ contextBridge.exposeInMainWorld('vscode', {
             case 'openLink':
                 return ipcRenderer.invoke('open-link', message.path);
             default:
-                console.warn('Unknown vscode command:', message.command);
+                console.warn('Unknown vscode command:', command);
         }
     }
 });

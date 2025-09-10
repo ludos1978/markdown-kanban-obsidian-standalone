@@ -1,0 +1,2728 @@
+:root {
+  --whitespace: 4px;
+  --whitespate-neg: calc(-1 * var(--whitespace));
+  --whitespace-mul2: calc(var(--whitespace) * 2);
+  --whitespace-div3-mul2: calc(var(--whitespace) / 3 * 2);
+  --whitespace-div2: calc(var(--whitespace) / 2);
+  --whitespace-div4: calc(var(--whitespace) / 4);
+  --column-title-width: calc(var(--column-width) - 150px);
+  --task-title-width: calc(var(--column-width) - 120px);
+  --column-width: 350px;
+  --collapsed-column-width: 40px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  font-family: var(--vscode-font-family);
+  color: var(--vscode-foreground);
+  background-color: var(--vscode-editor-background);
+  margin: 0;
+  padding: 0;
+  overflow: hidden; /* Prevent body scroll - container handles it */
+  height: 100vh;
+}
+
+/* File info bar - fixed at top */
+.file-info-bar {
+  background-color: var(--vscode-titleBar-activeBackground);
+  border-bottom: 1px solid var(--vscode-panel-border);
+  padding: var(--whitespace-div2);
+  position: fixed;
+  z-index: 100;
+  top: 0;
+  left: 0;
+  right: 0;
+}
+
+.file-info-content {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 100%;
+  position: relative;
+}
+
+.file-info-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+
+.file-info-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-shrink: 0;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.file-icon {
+  font-size: 16px;
+  flex-shrink: 0;
+}
+
+.file-name {
+  color: var(--vscode-titleBar-activeForeground);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+  min-width: 0;
+}
+
+.file-info-right {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-shrink: 0;
+  container-type: inline-size;
+	justify-content: flex-end;
+}
+
+/* Consistent styling for all file-info header elements */
+.file-info-left .global-fold-btn,
+.file-info-left .sort-btn,
+.file-info-center .clipboard-card-source,
+.file-info-center .empty-card-source,
+.file-info-right .global-fold-btn,
+.file-info-right .sort-btn,
+.file-info-right .font-size-btn,
+.file-info-right .refresh-btn,
+.file-info-right .file-bar-menu-btn {
+  border: 1px solid var(--vscode-button-border, transparent);
+  padding: 4px 8px;
+  margin: 0;
+  height: 24px;
+  min-width: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  box-sizing: border-box;
+  font-size: 12px;
+}
+
+/* Text styling for button labels */
+.menu-text {
+  font-weight: 500;
+}
+
+.menu-icon {
+  font-size: 14px;
+}
+
+.font-size-icon {
+  font-size: 14px;
+  font-weight: bold;
+}
+
+.refresh-btn.pending {
+  background: var(--vscode-inputValidation-warningBackground);
+  color: var(--vscode-inputValidation-warningForeground);
+  border-color: var(--vscode-inputValidation-warningBorder);
+}
+
+.refresh-btn.saved {
+  background: var(--vscode-inputValidation-infoBackground);
+  color: var(--vscode-inputValidation-infoForeground);
+  border-color: var(--vscode-inputValidation-infoBorder);
+}
+
+/* Responsive file info header - collapse to icons when space is limited */
+@container (max-width: 320px) {
+  /* Hide text labels, show only icons for file info buttons */
+  .global-fold-text,
+  .sort-text,
+  .font-size-text,
+  .refresh-text {
+    display: none;
+  }
+  
+  /* Adjust button sizing for icon-only mode */
+  .file-info-right .global-fold-btn,
+  .file-info-right .sort-btn,
+  .file-info-right .font-size-btn,
+  .file-info-right .refresh-btn {
+    min-width: 28px;
+    padding: 4px;
+    gap: 0;
+  }
+  
+  /* Reduce gap between buttons */
+  .file-info-right {
+    gap: 4px;
+  }
+}
+
+@container (max-width: 240px) {
+  /* Ultra-compact mode - minimal button sizes */
+  .file-info-right .global-fold-btn,
+  .file-info-right .sort-btn,
+  .file-info-right .font-size-btn,
+  .file-info-right .refresh-btn {
+    min-width: 24px;
+    padding: 2px;
+  }
+  
+  /* Even smaller gaps */
+  .file-info-right {
+    gap: 2px;
+  }
+}
+
+/* Fallback media queries for browsers without container query support */
+@media (max-width: 600px) {
+  .global-fold-text,
+  .sort-text,
+  .font-size-text,
+  .refresh-text {
+    display: none;
+  }
+  
+  .file-info-right .global-fold-btn,
+  .file-info-right .sort-btn,
+  .file-info-right .font-size-btn,
+  .file-info-right .refresh-btn {
+    min-width: 28px;
+    padding: 4px;
+    gap: 0;
+  }
+  
+  .file-info-right {
+    gap: 4px;
+  }
+}
+
+/* Small font mode for cards */
+body.small-card-fonts .task-item {
+  font-size: 0.75em;
+}
+
+body.small-card-fonts .task-title-display,
+body.small-card-fonts .task-description-display {
+  font-size: 0.85em;
+  line-height: 1.3;
+}
+
+body.small-card-fonts .task-description-placeholder {
+  font-size: 0.75em;
+}
+
+body.small-card-fonts .task-item {
+  padding: 6px;
+}
+
+body.small-card-fonts .task-header {
+  gap: 6px;
+  margin-bottom: 3px;
+}
+
+/* Smaller images in small font mode */
+body.small-card-fonts .task-description-container .markdown-content img {
+  max-width: 48%;
+  max-height: 200px;
+  display: inline-block;
+  vertical-align: top;
+  margin: 2px 2px;
+}
+
+body.small-card-fonts .task-title-container .markdown-content img {
+  max-width: 48%;
+  max-height: 30px;
+  margin: 1px 1px;
+}
+
+/* Hide collapsed add task button in column header */
+.collapsed-add-task-btn {
+  display: none !important;
+}
+
+/* Clipboard card source */
+.clipboard-card-source {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px;
+  background: var(--vscode-button-secondaryBackground);
+  color: var(--vscode-button-secondaryForeground);
+  border: 1px solid var(--vscode-button-border, transparent);
+  border-radius: 4px;
+  cursor: grab;
+  font-size: 12px;
+  transition: all 0.2s ease;
+  user-select: none;
+  position: relative;
+}
+
+.clipboard-card-source:hover {
+  background: var(--vscode-button-secondaryHoverBackground);
+}
+
+/* Clipboard hover preview */
+.clipboard-preview {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--vscode-editorHoverWidget-background);
+  border: 1px solid var(--vscode-editorHoverWidget-border);
+  border-radius: 6px;
+  padding: 12px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  z-index: 1000;
+  max-width: 300px;
+  display: none;
+  pointer-events: none;
+}
+
+.clipboard-preview.show {
+  display: block;
+}
+
+.clipboard-preview-content {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.clipboard-preview-header {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--vscode-editorHoverWidget-foreground);
+  border-bottom: 1px solid var(--vscode-editorHoverWidget-border);
+  padding-bottom: 4px;
+}
+
+.clipboard-preview-image {
+  max-width: 280px;
+  max-height: 200px;
+  border-radius: 4px;
+  border: 1px solid var(--vscode-editorHoverWidget-border);
+}
+
+.clipboard-preview-text {
+  font-size: 11px;
+  color: var(--vscode-editorHoverWidget-foreground);
+  font-family: var(--vscode-editor-font-family);
+  word-break: break-word;
+  max-height: 100px;
+  overflow-y: auto;
+}
+
+/* Empty card drop source */
+.empty-card-source {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px;
+  background: var(--vscode-button-secondaryBackground);
+  color: var(--vscode-button-secondaryForeground);
+  border: 1px solid var(--vscode-button-border, transparent);
+  border-radius: 4px;
+  cursor: grab;
+  font-size: 12px;
+  transition: all 0.2s ease;
+  user-select: none;
+}
+
+.empty-card-source:hover {
+  background: var(--vscode-button-secondaryHoverBackground);
+}
+
+.empty-card-source:active,
+.empty-card-source.dragging {
+  cursor: grabbing;
+  opacity: 0.7;
+}
+
+.empty-card-source .empty-card-icon {
+  font-size: 14px;
+}
+
+.empty-card-source .empty-card-text {
+  font-weight: 500;
+}
+
+.clipboard-card-source:active,
+.clipboard-card-source.dragging {
+  cursor: grabbing;
+  opacity: 0.7;
+}
+
+.clipboard-card-source .clipboard-icon {
+  font-size: 14px;
+}
+
+.clipboard-card-source .clipboard-text {
+  font-weight: 500;
+}
+
+/* Responsive behavior: hide text when space is limited */
+@media (max-width: 600px) {
+  .clipboard-card-source .clipboard-text,
+  .empty-card-source .empty-card-text {
+    display: none;
+  }
+  
+  .clipboard-card-source,
+  .empty-card-source {
+    padding: 3px;
+    min-width: 20px;
+  }
+}
+
+/* Additional breakpoint for very small screens */
+@media (max-width: 480px) {
+  .file-info-center {
+    gap: 4px;
+  }
+  
+  .clipboard-card-source,
+  .empty-card-source {
+    padding: 2px;
+    font-size: 11px;
+  }
+  
+  .clipboard-card-source .clipboard-icon,
+  .empty-card-source .empty-card-icon {
+    font-size: 12px;
+  }
+}
+
+/* Main container - fills viewport below file bar */
+#kanban-container {
+  position: fixed;
+  top: calc(var(--whitespace) + 1px + 24px);
+  left: 0;
+  right: 0;
+  bottom: 0;
+  overflow-x: auto;
+  overflow-y: auto;
+  /* padding: var(--whitespace-div2); */
+  display: flex;
+  flex-direction: column;
+}
+
+/* Kanban board */
+.kanban-board {
+  display: flex;
+  gap: var(--whitespace-div2);
+  /* padding-bottom: var(--whitespace); */
+  flex-wrap: nowrap;
+  width: max-content; /* Allow horizontal expansion */
+  align-items: flex-start;
+}
+
+
+/* when it has no child - kanban-row */
+.kanban-board:not(:has(.kanban-row)) {
+	padding: var(--whitespace-div2);
+}
+
+.kanban-board.multi-row {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+	overflow: auto;
+}
+
+/* Kanban columns - Full height wrapper for sticky positioning */
+.kanban-full-height-column {
+  /* Transparent wrapper that provides full height for sticky positioning */
+  background-color: transparent;
+  border: none;
+  width: var(--column-width);
+  flex-shrink: 0;
+  position: relative;
+  min-height: 100%;
+  transition: all 0.3s ease;
+  overflow: visible;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
+
+.column-inner {
+  /* This is the scrollable container for sticky positioning */
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  /* overflow-y: auto; */ /* must be disabled for sticky childs to work */
+	border: 0.5px solid var(--vscode-panel-border);
+	border-radius: 4px;
+  overflow-x: visible;
+  /* min-height: 100%; */
+	max-height: min-content;
+  background-color: transparent;
+}
+
+.column-content {
+  /* This contains the actual visual column with border and background */
+  display: flex;
+  flex-direction: column;
+  padding: var(--whitespace-div2)  var(--whitespace-div2) var(--whitespace-div2) var(--whitespace-div2);
+  flex: 0 0 auto;
+  background-color: var(--vscode-editor-background);
+  /* border-radius: 0 0 var(--whitespace-div4) var(--whitespace-div4); */
+  /* border: 0.5px solid var(--vscode-panel-border); */
+  border-top: none;
+  margin: 0 var(--whitespace-div2) var(--whitespace-div2) var(--whitespace-div2);
+}
+
+.kanban-full-height-column.collapsed .column-inner {
+  overflow: visible;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  height: auto;
+  min-height: auto;
+}
+
+.header-bars-container,
+.footer-bars-container {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  flex-shrink: 0;
+}
+
+.header-bars-container {
+  order: -1;
+  /* position: sticky; */ /* should be sticky, but for the moment we dont implement it as the column header must not be overlapped when scrolling */
+  /* top: 0px; */
+  z-index: 11;
+  background-color: var(--vscode-editor-background);
+}
+
+.footer-bars-container {
+  order: 999;
+  margin-top: auto;
+}
+
+/* Ensure header/footer bars work in task items */
+.task-item .header-bars-container {
+  order: -1;
+  flex-shrink: 0;
+}
+
+.task-item .footer-bars-container {
+  order: 999;
+  flex-shrink: 0;
+}
+
+.kanban-full-height-column.collapsed {
+  /* Use natural sizing for collapsed columns */
+  overflow: visible;
+  min-height: auto;
+  height: auto;
+  width: min-content;
+  position: sticky;
+  top: 0;
+  align-self: flex-start;
+  z-index: 5;
+}
+
+/* Column header */
+.column-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: var(--whitespace-div2);
+  /* padding: var(--whitespace-div2); */
+  /* border-bottom: 1px solid var(--vscode-panel-border); */
+  /* min-height: 38px; */
+  position: sticky;
+  top: 0px;
+  z-index: 10;
+  background-color: var(--vscode-editor-background);
+  /* border-radius: var(--whitespace-div4) var(--whitespace-div4) 0 0; */
+  border-bottom: 0.5px solid var(--vscode-panel-border);
+  /* border-bottom: none; */
+  /* margin: 0 var(--whitespace-div2); */
+  margin-bottom: 0;
+  /* margin-top: calc(-1 * var(--whitespace-div2)); */
+  /* border-top: 1px solid var(--vscode-panel-border); */
+  flex-direction: column;
+}
+
+.kanban-full-height-column.collapsed .column-header {
+  flex-direction: column;
+  border: 0.5px solid var(--vscode-panel-border);
+  border-radius: var(--whitespace-div4);
+  /* padding: var(--whitespace-div2) var(--whitespace-div3-mul2); */
+  align-items: center;
+  /* margin: var(--whitespace-div2); */
+  flex: none;
+  display: flex;
+  min-height: 0;
+  box-sizing: border-box;
+  position: sticky;
+  top: 0px;
+  background-color: var(--vscode-editor-background);
+}
+
+/* Column title section */
+.column-title-section {
+  padding: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  margin-top: 0;
+  width: -webkit-fill-available;
+}
+
+/* Title container that should expand to fill available space */
+.column-title-container {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.kanban-full-height-column.collapsed .column-title-section {
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  margin: 0;
+}
+
+/* Column title */
+.column-title,
+.column-title * {
+  color: var(--vscode-foreground);
+  cursor: pointer;
+  border-radius: 3px;
+  min-width: 0;
+  word-break: break-word;
+  display: block;
+  margin: 0;
+  min-height: 16px;
+  width: 100%;
+  flex: 1;
+}
+
+.column-title:hover {
+  background-color: var(--vscode-list-hoverBackground);
+}
+
+.kanban-full-height-column.collapsed .column-title {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* min-height: 100px; */
+  flex: 1;
+  width: 100%;
+  padding: 5px 0;
+  margin: 0;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.kanban-full-height-column.collapsed .column-title,
+.kanban-full-height-column.collapsed .column-title * {
+  min-width: 0;
+  width: 100%;
+}
+
+/* Left side controls (drag handle, collapse toggle) */
+.column-left-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* Right side controls (count, add button, menu) */
+.column-right-controls {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+/* Column controls - keep for backwards compatibility */
+.column-controls {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.kanban-full-height-column.collapsed .column-controls {
+  flex-direction: column;
+  gap: 12px;
+  margin-top: auto;
+  flex-shrink: 0;
+  /* padding: var(--whitespace-div2) var(--whitespace-div3-mul2); */
+  box-sizing: border-box;
+}
+
+/* Tasks container must allow the children to be overflow visible! */
+.tasks-container {
+  overflow: visible;
+}
+
+.kanban-full-height-column.collapsed .column-content {
+  display: none !important;
+}
+
+.kanban-full-height-column.collapsed .fold-all-btn {
+  display: none !important;
+}
+
+/* Task items */
+.task-item {
+  background-color: var(--vscode-editor-background);
+  border: 1px solid var(--vscode-panel-border);
+  border-radius: 4px;
+	gap: 8px;
+  margin-bottom: var(--whitespace-div2);
+  transition: all 0.2s ease;
+  position: relative;
+  overflow: visible;
+  display: flex;
+  flex-direction: column;
+  min-height: auto;
+  align-items: stretch;
+}
+
+.task-item:not(:has(.header-bars-container)) {
+	padding-top: 8px;
+}
+
+.task-item:not(:has(.footer-bars-container)) {
+	padding-bottom: 8px;
+}
+
+.task-item:last-child {
+  margin-bottom: 0;
+}
+
+.task-item:hover {
+  border-color: var(--vscode-focusBorder);
+  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+}
+
+.task-item.collapsed .task-description-container {
+  display: none;
+}
+
+/* Task header */
+.task-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+	padding-left: 8px;
+	padding-right: 8px;
+	/* padding: 8px; */
+  /* margin-bottom: 4px; */
+  margin-left: 0;
+  order: 1;
+  flex-shrink: 0;
+}
+
+/* Drag handles */
+.drag-handle {
+  color: var(--vscode-descriptionForeground);
+  cursor: grab;
+  font-size: 14px;
+  transition: opacity 0.2s;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.drag-handle:hover {
+  opacity: 0.8;
+}
+
+.drag-handle:active {
+  cursor: grabbing;
+}
+
+.task-drag-handle {
+  color: var(--vscode-descriptionForeground);
+  cursor: grab;
+  font-size: 14px;
+  opacity: 0.4;
+  transition: opacity 0.2s;
+  flex-shrink: 0;
+  line-height: 1;
+  margin-top: 2px;
+  user-select: none;
+}
+
+.task-item:hover .task-drag-handle {
+  opacity: 0.8;
+}
+
+.task-drag-handle:hover {
+  opacity: 1;
+  color: var(--vscode-foreground);
+}
+
+.task-drag-handle:active {
+  cursor: grabbing;
+}
+
+/* Collapse toggles */
+.collapse-toggle {
+  cursor: pointer;
+  font-size: 12px;
+  opacity: 0.6;
+  transition: all 0.2s;
+  user-select: none;
+  flex-shrink: 0;
+  transform: rotate(90deg);
+}
+
+.collapse-toggle:hover {
+  opacity: 1;
+}
+
+.collapse-toggle.rotated {
+  transform: rotate(0deg);
+}
+
+.kanban-full-height-column.collapsed .collapse-toggle {
+  margin: 1px 2px auto;
+}
+
+.task-collapse-toggle {
+  cursor: pointer;
+  font-size: 12px;
+  opacity: 0.6;
+  transition: all 0.2s;
+  user-select: none;
+  flex-shrink: 0;
+  margin-top: 2px;
+  transform: rotate(90deg);
+}
+
+.task-collapse-toggle:hover {
+  opacity: 1;
+}
+
+.task-collapse-toggle.rotated {
+  transform: rotate(0deg);
+}
+
+/* Task title container */
+.task-title-container {
+  flex: 0 0 auto;
+  /* width: -webkit-fill-available; */
+  max-width: var(--task-title-width);
+  cursor: pointer;
+}
+
+.task-title-container:hover {
+  background-color: var(--vscode-list-hoverBackground);
+}
+
+.task-title-display {
+  font-size: 14px;
+  color: var(--vscode-foreground);
+  line-height: 1.4;
+	width: var(--task-title-width);
+  word-break: break-word;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+  padding: 2px 0;
+  border-radius: 3px;
+  cursor: pointer;
+  min-height: 20px;
+}
+
+.task-title-display:hover {
+  background-color: var(--vscode-list-hoverBackground);
+}
+
+/* Task description */
+.task-description-container {
+  /* margin-top: 4px; */
+  order: 3;
+  flex: 1 1 auto;
+}
+
+.task-description-display {
+  color: var(--vscode-foreground);
+  font-size: 13px;
+  line-height: 1.5;
+  border-radius: 3px;
+  cursor: pointer;
+	padding-left: 8px;
+	padding-right: 8px;
+  min-height: 20px;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+}
+
+.task-description-display:hover {
+  background-color: var(--vscode-list-hoverBackground);
+}
+
+.task-description-placeholder {
+  color: var(--vscode-descriptionForeground);
+  font-size: 13px;
+  font-style: italic;
+  opacity: 0.7;
+  padding: 4px;
+  cursor: pointer;
+  border-radius: 3px;
+}
+
+.task-description-placeholder:hover {
+  background-color: var(--vscode-list-hoverBackground);
+}
+
+.task-title-placeholder {
+  color: var(--vscode-descriptionForeground);
+  font-style: italic;
+  opacity: 0.7;
+}
+
+/* Edit fields */
+.column-title-edit,
+.task-title-edit,
+.task-description-edit {
+  border: 1px solid var(--vscode-focusBorder);
+  border-radius: 3px;
+  background: var(--vscode-input-background);
+  color: var(--vscode-foreground);
+  font-family: inherit;
+  resize: none;
+  overflow: hidden;
+}
+
+.column-title-edit:focus,
+.task-title-edit:focus,
+.task-description-edit:focus {
+  outline: none;
+  border-color: var(--vscode-focusBorder);
+}
+
+.column-title-edit {
+  font-size: 14px;
+  flex: 1;
+  padding: 2px 4px;
+  min-height: 24px;
+  width: 100%;
+  min-width: 0;
+}
+
+.kanban-full-height-column.collapsed .column-title-edit {
+  display: none !important;
+}
+
+.task-title-edit {
+  font-size: 14px;
+  line-height: 1.4;
+  word-break: break-word;
+  padding: 2px 4px;
+  resize: vertical;
+  height: 20px;
+  width: var(--task-title-width);
+}
+
+.task-description-edit {
+  font-size: 13px;
+  line-height: 1.5;
+  padding: 4px;
+  width: 100%;
+  min-height: 3em;
+}
+
+/* the add task button is styled horizontally and is listed after the last card */
+.add-task-btn {
+  width: calc(100%);
+  background: var(--vscode-button-secondaryBackground);
+  color: var(--vscode-button-secondaryForeground);
+  border: 1px dashed var(--vscode-panel-border);
+  border-radius: 6px;
+  padding: 8px;
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  /* margin: 4px; */
+  /* margin-top: var(--whitespace-div2); */
+}
+
+
+.add-task-btn:hover {
+  background: var(--vscode-button-secondaryHoverBackground);
+  border-color: var(--vscode-focusBorder);
+}
+
+/* the column button should be styled vertically and is displayed at the end of each row after the last column */
+.add-column-btn {
+  background: var(--vscode-button-secondaryBackground);
+  color: var(--vscode-button-secondaryForeground);
+  border: 1px dashed var(--vscode-panel-border);
+  border-radius: 6px;
+  padding: 16px 8px;  /* Adjust padding for vertical text */
+  font-size: 14px;
+  cursor: pointer;
+  transition: background-color 0.2s;
+  align-self: flex-start;
+  flex-shrink: 0;
+  transform: rotate(180deg);
+  writing-mode: vertical-rl;  /* Always vertical */
+  min-height: 100px;  /* Ensure minimum height for vertical text */
+}
+
+.add-column-btn:hover {
+  background: var(--vscode-button-hoverBackground);
+  border-color: var(--vscode-focusBorder);
+}
+
+.kanban-board.multi-row .add-column-btn.multi-row-add-btn {
+  transform: rotate(180deg);
+  writing-mode: vertical-rl;
+  padding: 12px 8px;
+}
+
+/* .collapsed-add-task-btn {
+  margin: var(--whitespace-div2) var(--whitespace-div3-mul2);
+} */
+
+.initialise-btn {
+  background: var(--vscode-button-background);
+  color: var(--vscode-button-foreground);
+  border: 1px solid var(--vscode-panel-border);
+  border-radius: 6px;
+  padding: 16px;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background-color 0.2s;
+  align-self: flex-start;
+  display: block;
+}
+
+/* Count badge */
+.task-count {
+  border: 1px solid var(--vscode-badge-background);
+  color: var(--vscode-badge-foreground);
+  border-radius: 4px;
+  padding: 3px 6px 3px 6px;
+  font-size: 12px;
+  font-weight: 500;
+  display: flex;
+}
+
+/* Fix task count color in light mode */
+body.vscode-light .task-count,
+body.vscode-high-contrast-light .task-count {
+  color: var(--vscode-foreground);
+}
+
+.kanban-full-height-column.collapsed .task-count {
+  writing-mode: horizontal-tb;
+}
+
+
+/* Fold buttons */
+.fold-all-btn,
+.global-fold-btn {
+  background: none;
+  border: none;
+  color: var(--vscode-foreground);
+  cursor: pointer;
+  border-radius: 3px;
+  transition: all 0.2s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.fold-all-btn {
+  padding: 2px 4px;
+  font-size: 10px;
+  line-height: 1;
+  opacity: 0.6;
+  min-width: 16px;
+  height: 16px;
+}
+
+.fold-all-btn:hover {
+  opacity: 1;
+  background-color: var(--vscode-list-hoverBackground);
+}
+
+.global-fold-btn {
+  padding: 4px 8px;
+  font-size: 12px;
+  line-height: 1;
+  opacity: 0.7;
+  gap: 4px;
+  flex-shrink: 0;
+  margin-left: 8px;
+}
+
+.global-fold-btn:hover {
+  opacity: 1;
+  background-color: var(--vscode-list-hoverBackground);
+}
+
+.fold-icon,
+.global-fold-icon {
+  display: block;
+  line-height: 1;
+  transform-origin: center;
+  transition: transform 0.2s;
+}
+
+.global-fold-icon {
+  font-size: 10px;
+}
+
+/* Fold button states */
+.fold-all-btn.fold-expanded .fold-icon,
+.global-fold-btn.fold-expanded .global-fold-icon {
+  color: var(--vscode-foreground);
+}
+
+.fold-all-btn.fold-collapsed .fold-icon,
+.global-fold-btn.fold-collapsed .global-fold-icon {
+  color: var(--vscode-charts-blue);
+  transform: rotate(0deg);
+}
+
+.fold-all-btn.fold-mixed .fold-icon,
+.global-fold-btn.fold-mixed .global-fold-icon {
+  color: var(--vscode-charts-orange);
+  opacity: 0.8;
+}
+
+.kanban-full-height-column.collapsed .fold-all-btn {
+  writing-mode: horizontal-tb;
+}
+
+
+/* File control buttons */
+.file-control-btn {
+  background: var(--vscode-button-secondaryBackground);
+  color: var(--vscode-button-secondaryForeground);
+  border: none;
+  border-radius: 4px;
+  padding: 2px;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 0.2s;
+  white-space: nowrap;
+}
+
+.file-control-btn:hover {
+  background: var(--vscode-button-secondaryHoverBackground);
+}
+
+.file-control-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.file-control-btn.primary {
+  background: var(--vscode-button-background);
+  color: var(--vscode-button-foreground);
+}
+
+.file-control-btn.primary:hover {
+  background: var(--vscode-button-hoverBackground);
+}
+
+
+/* Menus */
+.donut-menu,
+.file-bar-menu {
+  position: relative;
+  z-index: 100;
+}
+
+.file-bar-menu {
+  z-index: 200;
+}
+
+/* All active menus need maximum z-index to appear above all interface elements */
+.donut-menu.active,
+.file-bar-menu.active {
+  z-index: 2147483647;
+  isolation: isolate;
+}
+
+.donut-menu-btn {
+  background: none;
+  border: none;
+  color: var(--vscode-foreground);
+  cursor: pointer;
+  padding: 2px 2px;
+  font-size: 18px;
+  line-height: 1;
+  opacity: 0.6;
+  transition: opacity 0.2s;
+}
+
+.donut-menu-btn:hover {
+  opacity: 1;
+}
+
+.file-bar-menu-btn {
+  background: none;
+  border: none;
+  color: var(--vscode-titleBar-activeForeground);
+  cursor: pointer;
+  padding: 4px 8px;
+  font-size: 16px;
+  line-height: 1;
+  opacity: 0.8;
+  transition: opacity 0.2s;
+  border-radius: 3px;
+}
+
+.file-bar-menu-btn:hover {
+  opacity: 1;
+  background-color: var(--vscode-list-hoverBackground);
+}
+
+.donut-menu-dropdown,
+.file-bar-menu-dropdown {
+  display: none;
+  position: fixed;
+  background: var(--vscode-dropdown-background);
+  border: 1px solid var(--vscode-dropdown-border);
+  border-radius: 4px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+  z-index: 2147483640;
+  /* Add hover border for easier targeting */
+  padding: 3px;
+}
+
+.donut-menu-dropdown {
+  min-width: 150px;
+}
+
+.file-bar-menu-dropdown {
+  min-width: 180px;
+}
+
+/* Collapsed column dropdowns are handled by JavaScript positioning */
+
+.donut-menu.active .donut-menu-dropdown,
+.file-bar-menu.active .file-bar-menu-dropdown,
+.donut-menu-dropdown.moved-to-body,
+.file-bar-menu-dropdown.moved-to-body {
+  display: block;
+}
+
+.donut-menu-item,
+.file-bar-menu-item {
+  padding: 8px 12px;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--vscode-dropdown-foreground);
+  border: none;
+  background: none;
+  width: 100%;
+  text-align: left;
+  position: relative;
+  transition: background-color 0.2s;
+  white-space: nowrap;
+  display: block;
+  box-sizing: border-box;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.file-bar-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.file-bar-menu-item .menu-icon {
+  flex-shrink: 0;
+  width: 16px;
+  text-align: center;
+}
+
+button.donut-menu-item,
+button.file-bar-menu-item {
+  width: 100%;
+  text-align: left;
+}
+
+.donut-menu-item:hover,
+.file-bar-menu-item:hover {
+  background-color: var(--vscode-list-hoverBackground);
+}
+
+.donut-menu-item.has-submenu,
+.file-bar-menu-item.has-submenu {
+  padding-right: 24px;
+}
+
+.donut-menu-item.has-submenu::after {
+  content: '▶';
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 10px;
+  opacity: 0.6;
+}
+
+.kanban-full-height-column .donut-menu-item.has-submenu::after {
+  content: '◀';
+}
+
+.file-bar-menu-item.has-submenu::after {
+  content: '◀';
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 10px;
+  opacity: 0.6;
+}
+
+.donut-menu-item.has-submenu::before,
+.kanban-full-height-column .donut-menu-item.has-submenu::before,
+.file-bar-menu-item.has-submenu::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  width: 10px;
+  height: 100%;
+  z-index: 50;
+}
+
+.donut-menu-item.has-submenu::before {
+  left: 100%;
+}
+
+.kanban-full-height-column .donut-menu-item.has-submenu::before,
+.file-bar-menu-item.has-submenu::before {
+  right: 100%;
+}
+
+.donut-menu-submenu,
+.file-bar-menu-submenu {
+  display: none;
+  position: fixed;
+  background: var(--vscode-dropdown-background);
+  border: 1px solid var(--vscode-dropdown-border);
+  border-radius: 4px;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.3);
+  min-width: 180px;
+  max-width: 280px;
+	width: auto;
+  max-height: 80vh;
+  z-index: 2147483647;
+  pointer-events: all !important;
+  box-sizing: border-box;
+  overflow-x: hidden;
+  overflow-y: auto;
+  word-wrap: break-word;
+}
+
+/* Tag grid submenus need constrained width for wrapping */
+.donut-menu-submenu:has(.donut-menu-tags-grid) {
+  min-width: 250px;
+  max-width: 350px;
+  width: 320px;
+}
+
+/* Submenus are positioned by JavaScript */
+
+.file-bar-menu-submenu {
+  min-width: 140px;
+}
+
+/* Ensure all submenu content respects container bounds */
+.donut-menu-submenu *,
+.file-bar-menu-submenu * {
+  max-width: 100%;
+}
+
+/* Tag grids in submenus use flex layout */
+.donut-menu-submenu .donut-menu-tags-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* Submenu items prevent overflow */
+.donut-menu-submenu .donut-menu-item,
+.file-bar-menu-submenu .file-bar-menu-item {
+  width: calc(100% - 2px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Menu icons don't shrink */
+.donut-menu-submenu .menu-icon,
+.file-bar-menu-submenu .menu-icon {
+  flex-shrink: 0;
+}
+
+/* Tag chips in submenus */
+.donut-menu-submenu .donut-menu-tag-chip {
+  display: flex;
+  align-items: center;
+  min-width: 60px;
+  max-width: calc(50% - 2px);
+  overflow: hidden;
+  gap: 3px;
+  margin: 2px;
+  padding: 3px 6px;
+  pointer-events: all !important;
+  cursor: pointer;
+  border-radius: 3px;
+  transition: background-color 0.2s ease;
+  position: relative;
+  z-index: 100001;
+}
+
+/* Tag chip text truncates */
+.donut-menu-submenu .donut-menu-tag-chip .tag-chip-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+}
+
+/* Tag chip check icon fixed size */
+.donut-menu-submenu .donut-menu-tag-chip .tag-chip-check {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+/* Submenu visibility now controlled by JavaScript only */
+/* .donut-menu-item.has-submenu:hover .donut-menu-submenu,
+.file-bar-menu-item.has-submenu:hover .file-bar-menu-submenu {
+  display: block;
+} */
+
+.donut-menu-submenu button.donut-menu-item,
+.file-bar-menu-submenu button.file-bar-menu-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: none;
+  padding: 8px 12px;
+  margin: 0;
+  box-sizing: border-box;
+  white-space: nowrap;
+  cursor: pointer !important;
+  font-size: 13px;
+  color: var(--vscode-dropdown-foreground);
+  transition: background-color 0.2s ease;
+  pointer-events: all !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  position: relative;
+  z-index: 100002;
+  /* Ensure buttons are always interactive */
+  touch-action: manipulation;
+  user-select: none;
+}
+
+.donut-menu-submenu button.donut-menu-item:hover,
+.file-bar-menu-submenu button.file-bar-menu-item:hover,
+.donut-menu-submenu .donut-menu-tag-chip:hover {
+  background-color: var(--vscode-list-hoverBackground);
+}
+
+.donut-menu-divider,
+.file-bar-menu-divider {
+  height: 1px;
+  background: var(--vscode-panel-border);
+  margin: 4px 0;
+}
+
+.donut-menu-item.danger {
+  color: var(--vscode-errorForeground);
+}
+
+.task-menu-container {
+  z-index: 50;
+}
+
+/* Tags menu - base styles (overridden for submenus) */
+.donut-menu-tags-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px;
+  box-sizing: border-box;
+  background: var(--vscode-menu-background);
+  border: 1px solid var(--vscode-menu-border);
+  border-radius: 4px;
+  max-width: 300px;
+  width: 100%;
+}
+
+.donut-menu-tag-chip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border: 2px solid;
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  color: var(--vscode-menu-foreground);
+  white-space: nowrap;
+  flex: 0 0 auto;
+  max-width: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  z-index: 999999 !important;
+  position: relative !important;
+}
+
+.donut-menu-tag-chip:hover {
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+  transform: translateY(-1px);
+}
+
+.donut-menu-tag-chip.active {
+  /* font-weight: bold; */
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+.donut-menu-tag-chip .tag-chip-check {
+  font-size: 10px;
+  font-weight: bold;
+  min-width: 10px;
+  display: inline-block;
+}
+
+.donut-menu-tag-chip .tag-chip-name {
+  text-transform: capitalize;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: none;
+  flex: 1;
+  min-width: 0;
+}
+
+.donut-menu-item.has-submenu:hover .donut-menu-tags-grid {
+  display: flex;
+}
+
+/* Tag grid submenus are positioned by JavaScript like all other submenus */
+
+/* Removed conflicting max-width rules - using flexible container instead */
+
+.donut-menu-dropdown {
+  overflow: visible;
+}
+
+/* Tag chip border colors are set dynamically via inline styles based on tag configuration */
+
+/* Modal */
+.modal {
+  display: none;
+  position: fixed;
+  z-index: 2000;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  background-color: rgba(0,0,0,0.5);
+}
+
+.modal-content {
+  background-color: var(--vscode-editor-background);
+  margin: 10% auto;
+  padding: 20px;
+  border: 1px solid var(--vscode-panel-border);
+  border-radius: 8px;
+  width: 90%;
+  max-width: 500px;
+  max-height: 80vh;
+  overflow-y: auto;
+}
+
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--vscode-panel-border);
+}
+
+.modal-title {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.close-btn {
+  background: none;
+  border: none;
+  font-size: 24px;
+  cursor: pointer;
+  color: var(--vscode-foreground);
+  padding: 0;
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.form-input {
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--vscode-input-border);
+  border-radius: 4px;
+  background-color: var(--vscode-input-background);
+  color: var(--vscode-input-foreground);
+  font-family: inherit;
+  font-size: 14px;
+}
+
+.form-input:focus {
+  outline: none;
+  border-color: var(--vscode-focusBorder);
+}
+
+.modal-actions {
+  display: flex;
+  gap: 12px;
+  justify-content: flex-end;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--vscode-panel-border);
+}
+
+.btn {
+  padding: 8px 16px;
+  border: none;
+  border-radius: 4px;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.btn-primary {
+  background: var(--vscode-button-background);
+  color: var(--vscode-button-foreground);
+}
+
+.btn-primary:hover {
+  background: var(--vscode-button-hoverBackground);
+}
+
+.btn-secondary {
+  background: var(--vscode-button-secondaryBackground);
+  color: var(--vscode-button-secondaryForeground);
+}
+
+.btn-secondary:hover {
+  background: var(--vscode-button-secondaryHoverBackground);
+}
+
+/* Search Panel */
+.search-panel {
+  position: fixed;
+  top: 60px;
+  right: 20px;
+  background: var(--vscode-dropdown-background);
+  border: 1px solid var(--vscode-dropdown-border);
+  border-radius: 6px;
+  padding: 8px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+  z-index: 2000;
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 350px;
+}
+
+.search-panel-content {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.search-input {
+  padding: 6px 10px;
+  border: 1px solid var(--vscode-input-border);
+  border-radius: 4px;
+  background: var(--vscode-input-background);
+  color: var(--vscode-input-foreground);
+  font-size: 13px;
+  outline: none;
+  width: 100%;
+}
+
+.search-input:focus {
+  border-color: var(--vscode-focusBorder);
+}
+
+.search-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.search-toggle-btn {
+  padding: 4px 8px;
+  border: 1px solid var(--vscode-button-border);
+  border-radius: 4px;
+  background: var(--vscode-button-secondaryBackground);
+  color: var(--vscode-button-secondaryForeground);
+  font-size: 11px;
+  font-weight: bold;
+  cursor: pointer;
+  transition: all 0.2s;
+  min-width: 28px;
+}
+
+.search-toggle-btn:hover {
+  background: var(--vscode-button-secondaryHoverBackground);
+}
+
+.search-toggle-btn.active {
+  background: var(--vscode-button-background);
+  color: var(--vscode-button-foreground);
+  border-color: var(--vscode-focusBorder);
+}
+
+.search-counter {
+  flex: 1;
+  text-align: center;
+  font-size: 12px;
+  color: var(--vscode-descriptionForeground);
+  padding: 0 8px;
+}
+
+.search-nav-btn {
+  padding: 4px 8px;
+  border: 1px solid var(--vscode-button-border);
+  border-radius: 4px;
+  background: var(--vscode-button-secondaryBackground);
+  color: var(--vscode-button-secondaryForeground);
+  font-size: 14px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.search-nav-btn:hover {
+  background: var(--vscode-button-secondaryHoverBackground);
+}
+
+.search-close-btn {
+  padding: 4px 8px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--vscode-foreground);
+  font-size: 18px;
+  cursor: pointer;
+  transition: all 0.2s;
+  line-height: 1;
+}
+
+.search-close-btn:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+
+.search-match {
+  background-color: var(--vscode-editor-findMatchBackground) !important;
+  outline: 1px solid var(--vscode-editor-findMatchBorder);
+  outline-offset: -1px;
+}
+
+.search-current-match {
+  background-color: var(--vscode-editor-findMatchHighlightBackground) !important;
+  outline: 2px solid var(--vscode-editor-findMatchHighlightBorder);
+  outline-offset: -1px;
+}
+
+/* Multi-row layout */
+.kanban-row {
+  position: relative;
+  /* padding: var(--whitespace-div2); */
+  transition: all 0.2s;
+  display: flex;
+  gap: var(--whitespace-div2);
+  align-items: flex-start;
+	padding: var(--whitespace-div2);
+  width: 100%;
+  box-sizing: border-box;
+	/* overflow: auto; */
+	
+	height: auto; 
+	min-height: auto; 
+	max-height: none; 
+	overflow: visible;
+}
+
+.kanban-board.multi-row .kanban-row {
+  position: relative;
+}
+
+.kanban-board.multi-row .kanban-row.drag-over {
+  background-color: rgba(var(--vscode-focusBorder-rgb, 0, 122, 204), 0.1);
+  outline: 2px dashed var(--vscode-focusBorder);
+  outline-offset: -2px;
+}
+
+.kanban-board.multi-row .row-drop-zone-spacer {
+  position: relative;
+  z-index: 1;
+}
+
+.kanban-board.multi-row .kanban-row:last-child {
+  border-bottom: none;
+}
+
+.kanban-board.multi-row .kanban-full-height-column {
+  flex-shrink: 0;
+}
+
+.kanban-row-header {
+  position: sticky;
+  left: 0;
+  background: var(--vscode-editor-background);
+  padding: 8px;
+  margin-right: var(--whitespace);
+  min-width: 60px;
+  text-align: center;
+  border-radius: 4px;
+  border: 1px solid var(--vscode-panel-border);
+  font-size: 12px;
+  color: var(--vscode-descriptionForeground);
+  align-self: flex-start;
+  z-index: 10;
+  user-select: none;
+}
+
+.kanban-row.drag-over {
+  background-color: rgba(var(--vscode-focusBorder), 0.1);
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 2px var(--vscode-focusBorder);
+  min-height: 200px;
+}
+
+.kanban-row.drag-over::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: linear-gradient(90deg, 
+    transparent 0%, 
+    rgba(var(--vscode-focusBorder), 0.05) 50%, 
+    transparent 100%);
+  pointer-events: none;
+}
+
+.kanban-row:has(.kanban-full-height-column.dragging) {
+  opacity: 0.9;
+}
+
+.kanban-row:not(:has(.kanban-full-height-column)) {
+  border: 2px dashed var(--vscode-panel-border);
+  background-color: var(--vscode-list-hoverBackground);
+  opacity: 0.5;
+  padding: 20px;
+  text-align: center;
+  min-width: 100%;
+  width: 100%;
+}
+
+.kanban-row:not(:has(.kanban-full-height-column))::after {
+  content: "Drop columns here";
+  color: var(--vscode-descriptionForeground);
+  font-style: italic;
+}
+
+.kanban-row:has(.kanban-full-height-column.dragging):not(:has(.kanban-full-height-column:not(.dragging))) {
+  border: none;
+  background-color: transparent;
+  justify-content: flex-start;
+  align-items: flex-start;
+  width: 100%;
+}
+
+.kanban-row:not(:has(.kanban-full-height-column:not(.dragging))) {
+  border: 2px dashed var(--vscode-panel-border);
+  background-color: var(--vscode-list-hoverBackground);
+  justify-content: center;
+  align-items: center;
+}
+
+.kanban-row:not(:has(.kanban-full-height-column:not(.dragging)))::after {
+  content: "Drop columns here for Row " attr(data-row-number);
+  color: var(--vscode-descriptionForeground);
+  font-style: italic;
+  font-size: 14px;
+  opacity: 0.7;
+}
+
+.kanban-row.drag-over:not(:has(.kanban-full-height-column:not(.dragging)))::after {
+  opacity: 1;
+  font-weight: bold;
+}
+
+.kanban-row:has(.kanban-full-height-column)::after {
+  display: none;
+}
+
+.kanban-row.drag-over::after {
+  display: none;
+}
+
+.row-drop-zone-spacer {
+  flex: 1 1 auto;
+  min-height: 200px;
+  pointer-events: all;
+  position: relative;
+}
+
+.kanban-row.drag-over .row-drop-zone-spacer {
+  min-width: 100px;
+  background: linear-gradient(90deg, 
+    transparent 0%, 
+    rgba(var(--vscode-focusBorder), 0.05) 50%, 
+    transparent 100%);
+}
+
+.column-title:not(:has(.column-row-tag)) {
+  min-height: inherit;
+}
+
+/* Row tags */
+.kanban-full-height-column.collapsed .column-title .column-row-tag {
+  background: var(--vscode-badge-background);
+  color: var(--vscode-badge-foreground);
+  border-radius: 3px;
+}
+
+/* Drag and drop styles */
+.task-item.dragging {
+  opacity: 0.5;
+}
+
+.kanban-full-height-column.column-dragging {
+  opacity: 0.6;
+  transform: scale(0.95);
+}
+
+.kanban-full-height-column.drag-over .column-header,
+.kanban-full-height-column.drag-over .column-content {
+  position: relative;
+  background-color: var(--vscode-list-hoverBackground);
+}
+
+.kanban-full-height-column.dragging {
+  z-index: 1000 !important;
+  pointer-events: none;
+}
+
+.kanban-full-height-column.dragging .column-drag-handle {
+  pointer-events: auto !important;
+}
+
+.drag-preview {
+  opacity: 0.8;
+}
+
+.drag-transitioning {
+  transition: transform 0.2s ease;
+}
+
+.drag-ghost {
+  position: absolute;
+  pointer-events: none;
+  opacity: 0.8;
+  z-index: 1000;
+}
+
+.task-item.drag-insert-before::before {
+  content: '';
+  position: absolute;
+  top: -4px;
+  left: 10%;
+  right: 10%;
+  height: 3px;
+  background-color: var(--vscode-focusBorder);
+  border-radius: 2px;
+  z-index: 10;
+}
+
+.task-item.drag-insert-after::after {
+  content: '';
+  position: absolute;
+  bottom: -4px;
+  left: 10%;
+  right: 10%;
+  height: 3px;
+  background-color: var(--vscode-focusBorder);
+  border-radius: 2px;
+  z-index: 10;
+}
+
+.kanban-full-height-column.drag-over .column-header::before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  top: 0;
+  width: 4px;
+  height: 100%;
+  background-color: var(--vscode-focusBorder);
+  z-index: 10;
+  border-radius: 2px;
+}
+
+.kanban-full-height-column.drag-over .column-content::before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  top: 0;
+  width: 4px;
+  height: 100%;
+  background-color: var(--vscode-focusBorder);
+  z-index: 10;
+  border-radius: 2px;
+}
+
+#kanban-container.drag-highlight {
+  background-color: rgba(0, 122, 204, 0.1);
+  border: 2px dashed var(--vscode-focusBorder);
+  border-radius: 8px;
+  position: relative;
+}
+
+.kanban-full-height-column.external-drag-over .column-header,
+.kanban-full-height-column.external-drag-over .column-content {
+  background-color: var(--vscode-list-hoverBackground);
+  border: 2px dashed var(--vscode-focusBorder);
+  border-radius: 8px;
+  position: relative;
+}
+
+.external-drop-indicator {
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  height: 3px;
+  background-color: var(--vscode-charts-blue);
+  border-radius: 2px;
+  z-index: 1000;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  box-shadow: 0 0 4px rgba(0, 122, 255, 0.5);
+}
+
+.external-drop-indicator.active {
+  opacity: 1;
+}
+
+.external-drop-indicator::before {
+  content: '📎';
+  position: absolute;
+  left: -20px;
+  top: -8px;
+  font-size: 14px;
+  background: var(--vscode-editor-background);
+  padding: 2px 4px;
+  border-radius: 4px;
+  border: 1px solid var(--vscode-charts-blue);
+}
+
+.drop-zone-feedback {
+  display: none !important;
+  pointer-events: none !important;
+  opacity: 0 !important;
+}
+
+#drop-zone-feedback {
+  display: none !important;
+  pointer-events: none !important;
+  opacity: 0 !important;
+}
+
+/* Markdown content */
+.markdown-content {
+  word-wrap: break-word;
+}
+
+.markdown-content h1,
+.markdown-content h2,
+.markdown-content h3,
+.markdown-content h4,
+.markdown-content h5,
+.markdown-content h6 {
+  margin: 0.25em 0 0.125em 0;
+  color: var(--vscode-foreground);
+}
+
+.markdown-content p {
+  margin: 1em 0;
+}
+
+.markdown-content p:first-child {
+  margin-top: 0;
+}
+
+.markdown-content p:last-child {
+  margin-bottom: 0;
+}
+
+.markdown-content ul,
+.markdown-content ol {
+  margin: 0.125em 0;
+  padding-left: 1.5em;
+}
+
+.markdown-content code {
+  background-color: var(--vscode-textCodeBlock-background);
+  color: var(--vscode-textPreformat-foreground);
+  padding: 0.1em 0.3em;
+  border-radius: 3px;
+  font-size: 0.9em;
+}
+
+.markdown-content pre {
+  background-color: var(--vscode-textCodeBlock-background);
+  color: var(--vscode-textPreformat-foreground);
+  padding: 0.5em;
+  border-radius: 3px;
+  overflow-x: auto;
+  margin: 0.25em 0;
+}
+
+.markdown-content a {
+  color: var(--vscode-textLink-foreground);
+  text-decoration: none;
+}
+
+.markdown-content a:hover {
+  text-decoration: underline;
+}
+
+.task-title-container .markdown-content h1,
+.task-title-container .markdown-content h2,
+.task-title-container .markdown-content h3,
+.task-title-container .markdown-content h4,
+.task-title-container .markdown-content h5,
+.task-title-container .markdown-content h6 {
+  margin: 0;
+  line-height: inherit;
+}
+
+.task-title-container .markdown-content p {
+  margin: 0;
+  display: inline;
+}
+
+.markdown-content h1 { font-size: 1.8em; }
+.markdown-content h2 { font-size: 1.5em; }
+.markdown-content h3 { font-size: 1.3em; }
+.markdown-content h4 { font-size: 1.1em; }
+.markdown-content h5 { font-size: 1em; }
+.markdown-content h6 { font-size: 0.9em; }
+
+blockquote {
+  margin-block-start: 0.5em;
+  margin-block-end: 0.5em;
+  margin-inline-start: 10px;
+  margin-inline-end: 20px;
+  padding-left: 10px;
+  border-left: 2px solid #1371b8;
+}
+
+/* Images and files */
+.markdown-content img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 4px;
+  margin: 8px 0;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+  border: 1px solid var(--vscode-panel-border);
+}
+
+.task-title-container .markdown-content img {
+  max-width: 100%;
+  max-height: 60px;
+  margin: 2px 0;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.task-description-container .markdown-content img {
+  max-width: 100%;
+  width: auto;
+  max-height: 400px;
+  height: auto;
+  margin: var(--whitespace-div2) 0;
+  display: block;
+  object-fit: contain;
+}
+
+.markdown-content a[href$=".pdf"],
+.markdown-content a[href$=".doc"],
+.markdown-content a[href$=".docx"],
+.markdown-content a[href$=".txt"],
+.markdown-content a[href$=".zip"],
+.markdown-content a[href$=".rar"] {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  background-color: var(--vscode-button-secondaryBackground);
+  color: var(--vscode-button-secondaryForeground);
+  border-radius: 4px;
+  text-decoration: none;
+  margin: 2px;
+  font-size: 0.9em;
+  transition: background-color 0.2s;
+}
+
+.markdown-content a[href$=".pdf"]:hover,
+.markdown-content a[href$=".doc"]:hover,
+.markdown-content a[href$=".docx"]:hover,
+.markdown-content a[href$=".txt"]:hover,
+.markdown-content a[href$=".zip"]:hover,
+.markdown-content a[href$=".rar"]:hover {
+  background-color: var(--vscode-button-secondaryHoverBackground);
+}
+
+.markdown-content a[href$=".pdf"]::before { content: "📄 "; }
+.markdown-content a[href$=".doc"]::before,
+.markdown-content a[href$=".docx"]::before { content: "📝 "; }
+.markdown-content a[href$=".txt"]::before { content: "📄 "; }
+.markdown-content a[href$=".zip"]::before,
+.markdown-content a[href$=".rar"]::before { content: "📦 "; }
+.markdown-content a[href$=".jpg"]::before,
+.markdown-content a[href$=".jpeg"]::before,
+.markdown-content a[href$=".png"]::before,
+.markdown-content a[href$=".gif"]::before,
+.markdown-content a[href$=".svg"]::before { content: "🖼️ "; }
+
+@media (max-width: 768px) {
+  .task-description-container .markdown-content img {
+    max-height: 150px;
+  }
+  
+  .task-title-container .markdown-content img {
+    max-height: 40px;
+  }
+}
+
+/* Tags */
+.kanban-tag {
+  color: var(--vscode-badge-foreground);
+  background-color: var(--vscode-badge-background);
+  padding: 0px 2px;
+  border-radius: 4px;
+  font-size: 0.85em;
+  font-weight: 500;
+  white-space: nowrap;
+  user-select: none;
+  border: 1px solid var(--vscode-badge-background);
+  transition: all 0.2s ease;
+}
+
+.kanban-tag:hover {
+  opacity: 0.8;
+}
+
+.kanban-full-height-column[data-column-tag] {
+  box-sizing: border-box;
+  transition: padding 0.2s ease;
+}
+
+.task-item[data-task-tag] {
+  box-sizing: border-box;
+  transition: padding 0.2s ease;
+}
+
+.column-title .kanban-tag,
+.task-title-display .kanban-tag {
+  vertical-align: middle;
+  display: unset;
+}
+
+.kanban-full-height-column.collapsed .column-title .kanban-tag {
+  margin: 4px 0px;
+  padding: 2px 0px;
+  min-height: unset;
+}
+
+h1 .kanban-tag,
+h2 .kanban-tag {
+  position: relative;
+  top: -4px;
+}
+
+h3 .kanban-tag,
+h4 .kanban-tag,
+h5 .kanban-tag,
+h6 .kanban-tag {
+  left: -2px;
+  position: relative;
+}
+
+.collapsed .column-title h1 .kanban-tag,
+.collapsed .column-title h2 .kanban-tag {
+  left: -4px;
+  position: relative;
+}
+
+.collapsed h3 .kanban-tag,
+.collapsed h4 .kanban-tag,
+.collapsed h5 .kanban-tag,
+.collapsed h6 .kanban-tag {
+  left: -2px;
+  position: relative;
+}
+
+/* Corner badges */
+.corner-badge {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: bold;
+  font-size: 11px;
+  z-index: 100; /* Increased from 50 to appear above borders */
+  pointer-events: none;
+  transition: all 0.2s ease;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+}
+
+/* Ensure corner badges for specific tags (like corner-badge-feature) appear above borders */
+[class*="corner-badge-"] {
+  z-index: 100 !important; /* Ensure all corner badges appear above borders */
+  pointer-events: none;
+}
+
+/* Adjust corner badge positioning to account for padding */
+.kanban-full-height-column .corner-badge,
+.kanban-full-height-column [class*="corner-badge-"] {
+  /* Override inline styles to push badges outside padding area */
+  margin-top: calc(var(--whitespace-div2) * -1) !important;
+  margin-right: calc(var(--whitespace-div2) * -1) !important;
+}
+
+.corner-badge[data-badge-index="1"] {
+  z-index: 100;
+}
+
+.corner-badge[data-badge-index="2"] {
+  z-index: 101;
+}
+
+.corner-badge[data-badge-index="3"] {
+  z-index: 102;
+}
+
+/* Header and footer bars */
+.header-bar,
+.footer-bar {
+  width: 100%;
+  flex-shrink: 0;
+  pointer-events: none;
+  transition: all 0.2s ease;
+}
+
+/* Footer bars styling when in column-inner */
+.column-inner > .footer-bars-container {
+  position: sticky;
+  border-top: none;
+  /* bottom: 0; */
+}
+
+.kanban-full-height-column:not(.collapsed) .header-bar,
+.kanban-full-height-column:not(.collapsed) .footer-bar {
+  position: relative;
+}
+
+/* Collapsed state - bars stay in containers */
+/* .kanban-full-height-column.collapsed .header-bar,
+.kanban-full-height-column.collapsed .footer-bar {
+  writing-mode: horizontal-tb !important;
+  transform: none !important;
+  font-size: 9px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+  width: 100% !important;
+  position: relative !important;
+} */
+
+/* Only bars with labels get the 20px height in collapsed state */
+.kanban-full-height-column.collapsed .header-bar::after:not(:empty),
+.kanban-full-height-column.collapsed .footer-bar::after:not(:empty) {
+  padding: 0 2px !important;
+}
+
+/* Keep original heights for bars without labels - heights set by inline styles from tag configuration */
+
+/* For bars with text content, ensure they have enough height */
+.kanban-full-height-column.collapsed .header-bar:has(::after),
+.kanban-full-height-column.collapsed .footer-bar:has(::after) {
+  min-height: 20px !important;
+  padding: 0 2px !important;
+}
+
+.kanban-full-height-column::before,
+.kanban-full-height-column::after,
+.task-item::before,
+.task-item::after {
+  pointer-events: none;
+}
+
+[data-all-tags] {
+  border-width: 0;
+}
+
+
+/* Collapsed column bars - padding set dynamically by JavaScript */
+
+.kanban-full-height-column.collapsed.has-footer-bar .column-controls {
+  margin-bottom: 4px;
+}
+
+
+.kanban-full-height-column.collapsed.has-header-label,
+.kanban-full-height-column.collapsed.has-footer-label {
+  width: 60px !important;
+  min-width: 60px !important;
+  max-width: 60px !important;
+}
+
+.kanban-full-height-column.collapsed.has-header-label.has-footer-label {
+  width: 80px !important;
+  min-width: 80px !important;
+  max-width: 80px !important;
+}
+
+.kanban-full-height-column:not(.collapsed) .column-content {
+  margin: 0;
+}
+
+.kanban-full-height-column .corner-badge,
+.kanban-full-height-column [class*="corner-badge-"] {
+  z-index: 100 !important;
+  pointer-events: none;
+}
+
+.kanban-full-height-column.collapsed .header-bar,
+.kanban-full-height-column.collapsed .footer-bar {
+  writing-mode: horizontal-tb !important;
+  transform: none !important;
+  height: 20px !important;
+  font-size: 9px !important;
+  padding: 0 2px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  /* white-space: nowrap !important; */
+}
+
+.kanban-full-height-column.collapsed .header-bar::after,
+.kanban-full-height-column.collapsed .footer-bar::after {
+  font-size: 8px !important;
+  letter-spacing: -0.5px !important;
+  /* white-space: nowrap !important; */
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  max-width: 100%;
+  display: block;
+}
+
+.kanban-full-height-column.collapsed .column-title:empty::before,
+.kanban-full-height-column.collapsed .column-title:has(.task-title-placeholder)::before {
+  content: '\200B';
+  display: inline-block;
+  width: 1px;
+  /* height: 100px; */
+}
+
+.kanban-full-height-column.collapsed.has-header-bar {
+  min-height: 200px;
+}
+
+.kanban-full-height-column.collapsed .header-bars-container {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  flex-shrink: 0;
+  margin: 0;
+}
+
+.kanban-full-height-column.collapsed .header-bar {
+  position: relative !important;
+  top: auto !important;
+  left: 0 !important;
+  right: 0 !important;
+  width: 100% !important;
+  margin: 0;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+.kanban-full-height-column.collapsed .column-title:empty::before {
+  content: '\200B';
+  display: block;
+  min-height: 60px;
+}
+
+.kanban-full-height-column.collapsed .footer-bars-container {
+  display: flex;
+  flex-direction: column-reverse;
+  width: 100%;
+  flex-shrink: 0;
+  margin: 0;
+}
+
+.kanban-full-height-column.collapsed .footer-bar {
+  position: relative !important;
+  bottom: auto !important;
+  left: 0 !important;
+  right: 0 !important;
+  width: 100% !important;
+  margin: 0;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+/* .kanban-full-height-column.collapsed.has-footer-bar .column-controls {
+  padding-bottom: calc(var(--whitespace-div2) * 2);
+} */
+
+/* .kanban-full-height-column.collapsed .collapsed-add-task-btn {
+  margin: var(--whitespace-div2) var(--whitespace-div3-mul2);
+} */
+
+.kanban-full-height-column.collapsed .header-bar::after,
+.kanban-full-height-column.collapsed .footer-bar::after {
+  font-size: 8px !important;
+  letter-spacing: -0.5px !important;
+  /* white-space: nowrap !important; */
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  max-width: 100%;
+  display: block;
+}
+
+/* Custom (user-added) tags styling */
+.donut-menu-tag-chip.custom-tag {
+    font-style: italic;
+    opacity: 0.9;
+}
+
+.donut-menu-tag-chip.custom-tag:not(.active) {
+    border-style: dashed !important;
+}
+
+.donut-menu-tag-chip.custom-tag.active {
+    font-style: normal;
+}
+
+/* Visual separator for custom tags section */
+.donut-menu-item:has(.custom-tag)::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 12px;
+    right: 12px;
+    height: 1px;
+    background: var(--vscode-panel-border);
+}
+
+.context-menu {
+    position: fixed;
+    background: var(--vscode-menu-background);
+    border: 1px solid var(--vscode-menu-border);
+    border-radius: 4px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+    z-index: 10000;
+    min-width: 150px;
+    padding: 4px 0;
+}
+
+.context-menu-item {
+    padding: 6px 12px;
+    cursor: pointer;
+    font-size: 13px;
+    color: var(--vscode-menu-foreground);
+}
+
+.context-menu-item:hover {
+    background: var(--vscode-menu-selectionBackground);
+}
+
+/* Fix collapsed add task button in dark mode */
+/* light mode */
+body.vscode-light .collapsed-add-task-btn,
+body.vscode-high-contrast-light .collapsed-add-task-btn {
+  background: #fff;
+  color: #000;
+  border: 1px solid #000;
+}
+
+body.vscode-light .collapsed-add-task-btn:hover,
+body.vscode-high-contrast-light .collapsed-add-task-btn:hover {
+  background: #fff;
+  color: #000;
+  border: 1px solid #000;
+}
+
+/* dark mode */
+.vscode-dark .collapsed-add-task-btn,
+.vscode-high-contrast .collapsed-add-task-btn {
+    background: #000;
+    color: var(--vscode-descriptionForeground);
+    border: 1px solid var(--vscode-descriptionForeground);
+}
+
+.vscode-dark .collapsed-add-task-btn:hover,
+.vscode-high-contrast .collapsed-add-task-btn:hover {
+    /* background: #ffffff; */
+    background: #1a1a1a;
+    color: var(--vscode-descriptionForeground);
+    border: 1px solid var(--vscode-descriptionForeground);
+}
+
+/* Date and person tags */
+.kanban-date-tag {
+    color: var(--vscode-charts-blue);
+    background-color: rgba(0, 122, 204, 0.1);
+    padding: 0px 4px;
+    border-radius: 4px;
+    font-size: 0.85em;
+    font-weight: 500;
+    white-space: nowrap;
+    user-select: none;
+    border: 1px solid var(--vscode-charts-blue);
+    transition: all 0.2s ease;
+    position: relative;
+    padding-left: 16px;
+}
+
+.kanban-date-tag::before {
+    content: '📅';
+    position: absolute;
+    left: 2px;
+    font-size: 10px;
+}
+
+.kanban-person-tag {
+    color: var(--vscode-charts-purple);
+    background-color: rgba(138, 43, 226, 0.1);
+    padding: 0px 4px;
+    border-radius: 4px;
+    font-size: 0.85em;
+    font-weight: 500;
+    white-space: nowrap;
+    user-select: none;
+    border: 1px solid var(--vscode-charts-purple);
+    transition: all 0.2s ease;
+    position: relative;
+    padding-left: 16px;
+}
+
+.kanban-person-tag::before {
+    content: '👤';
+    position: absolute;
+    left: 2px;
+    font-size: 10px;
+}
+
+.kanban-date-tag:hover,
+.kanban-person-tag:hover {
+    opacity: 0.8;
+}
+
+/* Sort button */
+.sort-btn {
+    background: none;
+    border: none;
+    color: var(--vscode-foreground);
+    cursor: pointer;
+    border-radius: 3px;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4px 8px;
+    font-size: 12px;
+    line-height: 1;
+    opacity: 0.7;
+    gap: 4px;
+    flex-shrink: 0;
+    margin-left: 8px;
+}
+
+.sort-btn:hover {
+    opacity: 1;
+    background-color: var(--vscode-list-hoverBackground);
+}
+
+.sort-icon {
+    font-size: 14px;
+}
+
+/* Focus highlight animation for undo/redo */
+.focus-highlight {
+    animation: focusHighlight 2s ease-out;
+    position: relative;
+}
+
+@keyframes focusHighlight {
+    0% {
+        box-shadow: 0 0 0 4px var(--vscode-focusBorder);
+        background-color: var(--vscode-list-activeSelectionBackground);
+    }
+    50% {
+        box-shadow: 0 0 0 8px var(--vscode-focusBorder);
+    }
+    100% {
+        box-shadow: 0 0 0 0 transparent;
+        background-color: transparent;
+    }
+}

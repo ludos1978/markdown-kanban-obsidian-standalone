@@ -9,6 +9,80 @@
   --task-title-width: calc(var(--column-width) - 120px);
   --column-width: 350px;
   --collapsed-column-width: 40px;
+  
+  /* Theme colors - Default dark theme */
+  --vscode-font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --vscode-foreground: #cccccc;
+  --vscode-editor-background: #1e1e1e;
+  --vscode-titleBar-activeBackground: #3c3c3c;
+  --vscode-titleBar-activeForeground: #cccccc;
+  --vscode-panel-border: #454545;
+  --vscode-button-background: #0e639c;
+  --vscode-button-foreground: #ffffff;
+  --vscode-button-hoverBackground: #1177bb;
+  --vscode-input-background: #3c3c3c;
+  --vscode-input-foreground: #cccccc;
+  --vscode-input-border: #454545;
+  --vscode-list-activeSelectionBackground: #094771;
+  --vscode-list-hoverBackground: #2a2d2e;
+  --vscode-sideBar-background: #252526;
+  --vscode-sideBar-foreground: #cccccc;
+  --vscode-activityBar-background: #333333;
+  --vscode-badge-background: #4d78cc;
+  --vscode-badge-foreground: #ffffff;
+  --vscode-dropdown-background: #3c3c3c;
+  --vscode-dropdown-border: #454545;
+  --vscode-dropdown-foreground: #cccccc;
+}
+
+/* Light theme override */
+body.light-theme {
+  --vscode-foreground: #333333;
+  --vscode-editor-background: #ffffff;
+  --vscode-titleBar-activeBackground: #f3f3f3;
+  --vscode-titleBar-activeForeground: #333333;
+  --vscode-panel-border: #e5e5e5;
+  --vscode-button-background: #007acc;
+  --vscode-button-foreground: #ffffff;
+  --vscode-button-hoverBackground: #005a9e;
+  --vscode-input-background: #ffffff;
+  --vscode-input-foreground: #333333;
+  --vscode-input-border: #cecece;
+  --vscode-list-activeSelectionBackground: #e8f4fd;
+  --vscode-list-hoverBackground: #f0f0f0;
+  --vscode-sideBar-background: #f3f3f3;
+  --vscode-sideBar-foreground: #333333;
+  --vscode-activityBar-background: #2c2c2c;
+  --vscode-badge-background: #4d78cc;
+  --vscode-badge-foreground: #ffffff;
+  --vscode-dropdown-background: #ffffff;
+  --vscode-dropdown-border: #cecece;
+  --vscode-dropdown-foreground: #333333;
+}
+
+/* Blue theme override */
+body.blue-theme {
+  --vscode-foreground: #e3f2fd;
+  --vscode-editor-background: #0d47a1;
+  --vscode-titleBar-activeBackground: #1565c0;
+  --vscode-titleBar-activeForeground: #ffffff;
+  --vscode-panel-border: #1976d2;
+  --vscode-button-background: #2196f3;
+  --vscode-button-foreground: #ffffff;
+  --vscode-button-hoverBackground: #1976d2;
+  --vscode-input-background: #1565c0;
+  --vscode-input-foreground: #ffffff;
+  --vscode-input-border: #1976d2;
+  --vscode-list-activeSelectionBackground: #1976d2;
+  --vscode-list-hoverBackground: #1565c0;
+  --vscode-sideBar-background: #1565c0;
+  --vscode-sideBar-foreground: #ffffff;
+  --vscode-activityBar-background: #0d47a1;
+  --vscode-badge-background: #ff5722;
+  --vscode-badge-foreground: #ffffff;
+  --vscode-dropdown-background: #1565c0;
+  --vscode-dropdown-border: #1976d2;
+  --vscode-dropdown-foreground: #ffffff;
 }
 
 * {

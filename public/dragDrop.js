@@ -537,19 +537,12 @@ function handleVSCodeFileDrop(e, files) {
     const file = files[0];
     const fileName = file.name;
     
-    const activeEditor = getActiveTextEditor();
-    
-    const message = {
-        type: 'handleFileDrop',
-        fileName: fileName,
-        dropPosition: {
-            x: e.clientX,
-            y: e.clientY
-        },
-        activeEditor: activeEditor
-    };
-    
-    vscode.postMessage(message);
+    // For Electron, create a new task with the file name
+    createNewTaskWithContent(
+        fileName,
+        { x: e.clientX, y: e.clientY },
+        `File: ${fileName}`
+    );
 }
 
 
@@ -561,20 +554,16 @@ function handleVSCodeUriDrop(e, uriData) {
     });
     
     if (uris.length > 0) {
-        vscode.postMessage({
-            type: 'handleUriDrop',
-            uris: uris,
-            dropPosition: {
-                x: e.clientX,
-                y: e.clientY
-            },
-            activeEditor: getActiveTextEditor()
-        });
+        // For Electron, extract filename from URI and create task
+        const uri = uris[0];
+        const fileName = uri.split('/').pop() || uri;
+        createNewTaskWithContent(
+            fileName,
+            { x: e.clientX, y: e.clientY },
+            `Link: ${uri}`
+        );
     } else {
-        vscode.postMessage({
-            type: 'showMessage',
-            text: 'Could not process the dropped file. Please try dragging from the Explorer panel.'
-        });
+        console.log('Could not process the dropped file. Please try dragging from the file system.');
     }
 }
 
@@ -610,19 +599,17 @@ function createNewTaskWithContent(content, dropPosition, description = '') {
     
     if (!window.cachedBoard) {
         console.error('[DROP DEBUG] No board on window.cachedBoard');
-        vscode.postMessage({ 
-            type: 'showMessage', 
-            text: 'Cannot create task: No board loaded' 
-        });
+        if (window.electronClient) {
+            window.electronClient.showError('Cannot create task: No board loaded');
+        }
         return;
     }
     
     if (!window.cachedBoard.columns || window.cachedBoard.columns.length === 0) {
         console.error('[DROP DEBUG] Board has no columns');
-        vscode.postMessage({ 
-            type: 'showMessage', 
-            text: 'Cannot create task: No columns available' 
-        });
+        if (window.electronClient) {
+            window.electronClient.showError('Cannot create task: No columns available');
+        }
         return;
     }
     
@@ -740,14 +727,23 @@ function createNewTaskWithContent(content, dropPosition, description = '') {
             insertionIndex: insertionIndex
         };
         
-        console.log('[DROP DEBUG] Sending message to VS Code:', message);
-        vscode.postMessage(message);
+        console.log('[DROP DEBUG] Creating task via Electron API:', message);
+        
+        // Create the new task with a proper ID
+        const newTaskWithId = {
+            id: `drag-drop-${Date.now()}`,
+            title: taskData.title,
+            description: taskData.description || ''
+        };
+
+        // Use the existing cache update system instead of sending to backend
+        updateCacheForNewTask(targetColumnId, newTaskWithId, insertionIndex);
+        console.log('[DROP DEBUG] Task added to cached board at position:', insertionIndex);
     } else {
         console.error('[DROP DEBUG] Could not find any suitable column');
-        vscode.postMessage({ 
-            type: 'showMessage', 
-            text: 'Could not find a suitable column. Please ensure at least one column is not collapsed.' 
-        });
+        if (window.electronClient) {
+            window.electronClient.showError('Could not find a suitable column. Please ensure at least one column is not collapsed.');
+        }
     }
 }
 
@@ -1116,14 +1112,7 @@ function setupTaskDragHandle(handle) {
                         const taskId = taskItem.dataset.taskId;
                         
                         // SAVE UNDO STATE BEFORE MAKING CHANGES (for both same-column and cross-column moves)
-                        vscode.postMessage({ 
-                            type: 'saveUndoState', 
-                            operation: originalColumnId !== finalColumnId ? 'moveTaskViaDrag' : 'reorderTaskViaDrag', 
-                            taskId: taskId,
-                            fromColumnId: originalColumnId,
-                            toColumnId: finalColumnId,
-                            currentBoard: window.cachedBoard
-                        });
+                        // In Electron mode, undo is handled by the board operations system
                         
                         // Find and remove task from original column
                         const originalColumn = window.cachedBoard.columns.find(col => col.id === originalColumnId);

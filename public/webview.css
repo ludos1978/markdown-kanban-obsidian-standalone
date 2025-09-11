@@ -97,6 +97,8 @@ body {
   padding: 0;
   overflow: hidden; /* Prevent body scroll - container handles it */
   height: 100vh;
+  display: flex;
+  flex-direction: column;
 }
 
 /* File info bar - fixed at top */
@@ -104,11 +106,8 @@ body {
   background-color: var(--vscode-titleBar-activeBackground);
   border-bottom: 1px solid var(--vscode-panel-border);
   padding: var(--whitespace-div2);
-  position: fixed;
+  flex-shrink: 0;
   z-index: 100;
-  top: 0;
-  left: 0;
-  right: 0;
 }
 
 .file-info-content {
@@ -474,11 +473,7 @@ body.small-card-fonts .task-title-container .markdown-content img {
 
 /* Main container - fills viewport below file bar */
 #kanban-container {
-  position: fixed;
-  top: calc(var(--whitespace) + 1px + 24px);
-  left: 0;
-  right: 0;
-  bottom: 0;
+  flex: 1;
   overflow-x: auto;
   overflow-y: auto;
   /* padding: var(--whitespace-div2); */
@@ -1066,9 +1061,13 @@ body.small-card-fonts .task-title-container .markdown-content img {
 }
 
 .kanban-board.multi-row .add-column-btn.multi-row-add-btn {
-  transform: rotate(180deg);
-  writing-mode: vertical-rl;
-  padding: 12px 8px;
+  transform: none;
+  writing-mode: horizontal-tb;
+  padding: 12px 16px;
+  min-height: auto;
+  height: auto;
+  display: block;
+  white-space: nowrap;
 }
 
 /* .collapsed-add-task-btn {

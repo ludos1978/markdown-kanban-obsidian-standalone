@@ -187,6 +187,11 @@ class ElectronKanbanClient {
             try {
                 renderKanbanBoard(board);
                 console.log('Fallback renderKanbanBoard called successfully');
+                
+                // Ensure cached board is available even in fallback mode
+                window.cachedBoard = JSON.parse(JSON.stringify(board));
+                window.currentBoard = window.cachedBoard;
+                console.log('Ensured cached board is available in fallback mode');
             } catch (fallbackError) {
                 console.error('Error calling fallback renderKanbanBoard:', fallbackError);
             }

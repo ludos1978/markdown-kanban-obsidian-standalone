@@ -2117,17 +2117,24 @@ function setTheme(themeName) {
 function handleEmptyCardDragStart(event) {
     console.log('[DRAG DEBUG] Empty card drag start');
     
-    // Set drag state for proper handling
-    if (window.dragState) {
-        window.dragState.isDragging = true;
-        window.dragState.draggedEmptyCard = {
-            id: 'empty-' + Date.now(),
-            title: '',
-            checked: false,
-            description: '',
-            tags: []
+    // Initialize dragState if it doesn't exist
+    if (!window.dragState) {
+        window.dragState = {
+            isDragging: false,
+            draggedEmptyCard: null,
+            draggedClipboardCard: null
         };
     }
+    
+    // Set drag state for proper handling
+    window.dragState.isDragging = true;
+    window.dragState.draggedEmptyCard = {
+        id: 'empty-' + Date.now(),
+        title: '',
+        checked: false,
+        description: '',
+        tags: []
+    };
     
     // Set data transfer for fallback
     event.dataTransfer.setData('text/plain', 'EMPTY_CARD:' + JSON.stringify({
@@ -2165,17 +2172,24 @@ function handleClipboardDragStart(event) {
     // Get clipboard content 
     const clipboardContent = window.clipboardPreviewContent || 'Clipboard content';
     
-    // Set drag state for proper handling
-    if (window.dragState) {
-        window.dragState.isDragging = true;
-        window.dragState.draggedClipboardCard = {
-            id: 'clipboard-' + Date.now(),
-            title: clipboardContent.substring(0, 100), // First 100 chars as title
-            checked: false,
-            description: clipboardContent.length > 100 ? clipboardContent : '',
-            tags: []
+    // Initialize dragState if it doesn't exist
+    if (!window.dragState) {
+        window.dragState = {
+            isDragging: false,
+            draggedEmptyCard: null,
+            draggedClipboardCard: null
         };
     }
+    
+    // Set drag state for proper handling
+    window.dragState.isDragging = true;
+    window.dragState.draggedClipboardCard = {
+        id: 'clipboard-' + Date.now(),
+        title: clipboardContent.substring(0, 100), // First 100 chars as title
+        checked: false,
+        description: clipboardContent.length > 100 ? clipboardContent : '',
+        tags: []
+    };
     
     // Set data transfer for fallback
     event.dataTransfer.setData('text/plain', 'CLIPBOARD_CARD:' + JSON.stringify({
